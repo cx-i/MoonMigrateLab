@@ -1,0 +1,78 @@
+// Generated file, DON'T EDIT IT
+package "cx-i/MoonMigrateLab"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn compare(Snapshot, Snapshot) -> Array[Finding]
+
+pub fn compare_order_rows(Array[OrderRow], Array[OrderRow]) -> Array[RowFinding]
+
+pub fn diff_snapshots(Map[String, Record], Map[String, Record]) -> Array[Difference]
+
+pub fn difference_json(Difference) -> @json.Json
+
+pub fn parse_snapshot(String) -> Map[String, Record] raise
+
+pub fn snapshot_report(Map[String, Record], Map[String, Record]) -> @json.Json
+
+// Errors
+pub(all) suberror SnapshotError {
+  InvalidSnapshot(String)
+}
+
+// Types and methods
+#derive(Eq)
+pub(all) enum Cell {
+  NullCell
+  TextCell(String)
+}
+
+#derive(Eq)
+pub(all) enum Difference {
+  MissingRecord(String)
+  AddedRecord(String)
+  MissingField(String, String)
+  AddedField(String, String)
+  ChangedField(String, String)
+}
+
+#derive(Eq)
+pub(all) enum Finding {
+  RowCountChanged(Int64, Int64)
+  AmountChanged(Int64, Int64)
+  ForeignKeyViolations(Int32)
+}
+
+pub(all) struct OrderRow {
+  id : Int64
+  customer_id : Int64
+  amount_cents : Int64
+}
+
+pub(all) struct Record {
+  key : String
+  fields : Map[String, Cell]
+}
+
+#derive(Eq)
+pub(all) enum RowFinding {
+  DuplicateBefore(Int64)
+  DuplicateAfter(Int64)
+  MissingOrder(Int64)
+  UnexpectedOrder(Int64)
+  CustomerChanged(Int64, Int64, Int64)
+  OrderAmountChanged(Int64, Int64, Int64)
+}
+
+pub(all) struct Snapshot {
+  row_count : Int64
+  amount_cents : Int64
+  foreign_key_violations : Int32
+}
+
+// Type aliases
+
+// Traits

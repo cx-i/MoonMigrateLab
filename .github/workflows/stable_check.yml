@@ -1,0 +1,22 @@
+name: check
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  verify-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - name: Toolchain version
+        run: moon version --all
+      - name: Format check
+        run: |
+          moon fmt
+          git diff --exit-code
+      - name: Native and Wasm tests plus CLI integration
+        shell: pwsh
+        run: .\scripts\verify.ps1

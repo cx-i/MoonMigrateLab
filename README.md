@@ -1,2 +1,56 @@
-# MoonMigrateLab
-软件升级时数据库脚本虽然执行成功，却可能悄悄丢失数据、破坏业务关系，甚至导致旧版本软件无法读取数据。我们专门做升级验证,用测试数据在临时SQLite 数据库中执行升级脚本;比较升级前后的表结构、数据及业务约束;验证多个历史版本升级到最新版的结果是否一致;生成可追溯的 HTML 报告，并提供自动化测试接口。
+# MoonMigrateLab v0.1
+
+Offline validator for normalized before/after data snapshots. The program detects accidental changes during a migration or export/import process by comparing records with stable keys, rather than comparing file order, row counts or aggregate totals alone.
+
+The current version compares **exported JSON snapshots**. It does not execute SQL or open SQLite databases. SQL migration execution, database schema validation, and an HTML report are explicitly outside v0.1.
+
+## Quick start (Windows)
+
+Requirements: MoonBit CLI with an installed Windows native C toolchain. Tested with moon 0.1.20261218 and moonc v1.0.0-rc3+59b6157b9.
+
+From the repository root:
+
+    moon run --target native cmd/main -- examples/config_before.json examples/config_after.json
+
+The JSON report contains status, before/after counts, and a sorted list of differences. Exit codes:
+
+- 0: identical snapshots.
+- 1: valid inputs, differences found.
+- 2: malformed, ambiguous, missing or unreadable input.
+
+Test other included scenarios:
+
+    moon run --target native cmd/main -- examples/orders_before.json examples/orders_after.json
+    moon run --target native cmd/main -- examples/inventory_before.json examples/inventory_after.json
+
+Expect 3 and 2 differences respectively and exit code 1. The configuration example compares differently ordered snapshots and should pass.
+
+## Input format
+
+Two UTF-8 JSON files, each containing an array of records such as:
+
+    [
+      {"key":"A-001","fields":{"customer":"C-9","amount_cents":"1000","note":null}}
+    ]
+
+Requirements:
+
+- Use a stable, unique, nonempty string key per record; prefix with a table/entity name if combining datasets.
+- Each record contains exactly key and fields; field names are nonempty and case-sensitive.
+- Field values are exact strings or JSON null. Export integer, decimal, timestamp, and other domain values as normalized exact strings, using the same export convention before and after. Numbers are deliberately not accepted to avoid silent floating-point coercion; null is different from an empty string or missing field.
+- Duplicate keys or JSON object members cause an input error. Limit each input file to 8 MiB.
+- Neither input is changed. The report records changed keys and field names, not field contents; still avoid sharing reports with sensitive identifiers publicly.
+
+If exporting from SQLite or another database, select the same stable key and named business fields in both snapshots. Do not claim that this proves foreign-key correctness, database integrity, backwards compatibility, or correctness of an intended business transformation. It checks equality of the declared exported records only.
+
+## Tests
+
+    moon test --target native
+    moon test --target wasm
+    .\scripts\verify.ps1
+
+The Windows verification script builds the actual CLI, checks both targets without warnings, and exercises pass, data mutation, record replacement, invalid input, missing input, UTF-8 BOM and invalid encoding scenarios. All fixtures use synthetic data. No external MoonBit package is required.
+
+## License
+
+Apache-2.0. MoonBit standard library packages are used for parsing, file I/O and runtime.

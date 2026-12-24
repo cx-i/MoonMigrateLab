@@ -1,0 +1,8 @@
+import {
+  "cx-i/MoonMigrateLab" @lib,
+  "moonbitlang/core/env",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/encoding/utf8",
+}
+
+pkgtype(kind: "executable")
