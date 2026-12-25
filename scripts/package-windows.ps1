@@ -38,6 +38,10 @@ try {
     if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Release executable missing" }
     Copy-Item -LiteralPath $binary -Destination (Join-Path $stage "MoonMigrateLab.exe")
     foreach ($file in @("README.md","README.zh-CN.md","CHANGELOG.md","LICENSE")) { Copy-Item -LiteralPath (Join-Path $root $file) -Destination $stage }
+    New-Item -ItemType Directory -Path (Join-Path $stage "docs") -Force | Out-Null
+    foreach ($asset in @("demo-overview.png","native-scenarios.png")) {
+        Copy-Item -LiteralPath (Join-Path $root "docs/$asset") -Destination (Join-Path $stage "docs")
+    }
     $fixtures = @(git ls-files examples)
     if ($LASTEXITCODE -ne 0 -or $fixtures.Count -eq 0) { throw "No tracked examples" }
     foreach ($file in $fixtures) {
@@ -137,8 +141,12 @@ try {
             $demoIndex = (Resolve-Path -LiteralPath $demoResult.index).Path
             $demoRoot = Split-Path -Parent $demoIndex
             if (-not $demoRoot.StartsWith($smoke + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw "Demo path outside smoke workspace" }
-            foreach ($reviewFile in @("BUILD.txt","README.zh-CN.md","CHANGELOG.md")) {
+            foreach ($reviewFile in @("BUILD.txt","README.md","README.zh-CN.md","CHANGELOG.md","LICENSE")) {
                 Copy-Item -LiteralPath (Join-Path $smoke $reviewFile) -Destination $demoRoot
+            }
+            New-Item -ItemType Directory -Path (Join-Path $demoRoot "docs") -Force | Out-Null
+            foreach ($asset in @("demo-overview.png","native-scenarios.png")) {
+                Copy-Item -LiteralPath (Join-Path $smoke "docs/$asset") -Destination (Join-Path $demoRoot "docs")
             }
             Compress-Archive -Path (Join-Path $demoRoot "*") -DestinationPath $demoZip
             Write-Output "PASS packaged one-click demo and independent offline report archive"

@@ -14,6 +14,8 @@ From the extracted Windows x64 package, double-click Run-Demo.cmd to run four Na
 
 The command succeeds only when every Native CLI case identifies its expected result (order customer mutation, equal-total inventory replacement, configuration reorder and missing threshold), and the SQLite normal migration/rollback pass while the deliberate corruption is rejected without affecting the independent second path. It creates a new directory each run and prints the index.html location. The generated index links to the Native CLI case dashboard, both SQLite path reports and their machine-readable JSON. The [Chinese guide](README.zh-CN.md) documents commands, architecture, expected results, limitations and packaging. A separate demo ZIP from CI contains already-generated reports (no Python required to view); extract it and open index.html. BUILD.txt identifies the tested revision. These are synthetic-data results, not proof of a production migration.
 
+![Verified reviewer demo with three business scenarios and SQLite upgrade/rollback](docs/demo-overview.png)
+
 From source, build the Native CLI first:
 
     moon build --target native cmd/main
