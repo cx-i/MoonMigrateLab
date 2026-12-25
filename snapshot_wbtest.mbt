@@ -293,3 +293,46 @@ test "empty, ambiguous and overlarge expectation policies are rejected" {
   let result = Some(parse_expectations(source)) catch { _ => None }
   assert_true(result is None)
 }
+
+///|
+test "snapshot profile distinguishes null, empty strings, and empty records" {
+  let snapshot = parse_snapshot(
+    (
+      #|[{"key":"a","fields":{"shared":null,"empty":""}},{"key":"b","fields":{"shared":"ok"}},{"key":"c","fields":{}}]
+    ),
+  )
+  let profile = snapshot_profile(snapshot, min_records=3)
+  guard profile is Object(fields) else { fail("Expected profile") }
+  assert_eq(fields["status"], Json::string("pass"))
+  assert_eq(fields["record_count"], Json::number(3.0))
+  assert_eq(fields["field_count"], Json::number(3.0))
+  assert_eq(fields["distinct_field_count"], Json::number(2.0))
+  assert_eq(fields["null_count"], Json::number(1.0))
+  assert_eq(fields["empty_string_count"], Json::number(1.0))
+  assert_eq(fields["empty_record_count"], Json::number(1.0))
+}
+
+///|
+test "minimum-record guard catches equal but empty or short exports" {
+  let snapshot = parse_snapshot("[]")
+  let comp = compare_snapshots(snapshot, snapshot, [])
+  assert_true(comp.passed())
+  let profile = snapshot_profile(snapshot, min_records=1)
+  guard profile is Object(fields) else { fail("Expected profile") }
+  assert_eq(fields["status"], Json::string("fail"))
+  assert_eq(fields["below_minimum"], Json::boolean(true))
+  for summary in [false, true] {
+    let report = comparison_report(
+      0,
+      0,
+      comp,
+      min_records=1,
+      summary_only=summary,
+    )
+    guard report is Object(fields) else { fail("Expected report") }
+    assert_eq(fields["status"], Json::string("fail"))
+    assert_eq(fields["before_below_minimum"], Json::boolean(true))
+    assert_eq(fields["after_below_minimum"], Json::boolean(true))
+    assert_eq(fields["difference_count"], Json::number(0.0))
+  }
+}

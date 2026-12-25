@@ -48,7 +48,8 @@ try {
         '.\MoonMigrateLab.exe .\examples\config_before.json .\examples\config_after.json',
         '.\MoonMigrateLab.exe .\examples\orders_before.json .\examples\orders_after.json --summary-only',
         '.\MoonMigrateLab.exe .\examples\invalid_duplicate.json .\examples\config_after.json',
-        'Exit codes: 0 no blocking differences, 1 blocking differences, 2 invalid input.',
+        'Exit codes: 0 checks pass, 1 checks fail, 2 invalid input.',
+        '.\MoonMigrateLab.exe --validate .\examples\config_before.json --min-records 2',
         'Use --expect-values POLICY.json after filenames to assert exact target values.',
         '.\MoonMigrateLab.exe .\examples\orders_before.json .\examples\orders_after.json --expect-values .\examples\orders_expected.json',
         'Use --allow-change KEY FIELD only to permit any value change at a specific pair.',
@@ -78,6 +79,12 @@ try {
         Assert-Packaged $configBefore $configAfter 0 "pass"
         Assert-Packaged $ordersBefore $ordersAfter 1 "fail" -Extra @("--summary-only")
         Assert-Packaged $bad $configAfter 2 "error"
+        $profileLines = & $exe "--validate" $configBefore "--min-records" "2"
+        $profileExit = $LASTEXITCODE
+        $profile = ($profileLines -join [Environment]::NewLine) | ConvertFrom-Json
+        if ($profileExit -ne 0 -or $profile.status -ne "pass" -or $profile.record_count -ne 2) { throw "Packaged preflight failed" }
+        Write-Output "PASS packaged snapshot preflight"
+        Assert-Packaged $configBefore $configAfter 1 "fail" -Extra @("--min-records","3")
         Assert-Packaged $ordersBefore $ordersAfter 0 "pass" -Extra @("--expect-values",(Join-Path $smoke "examples/orders_expected.json"))
     }
     finally { Pop-Location; $env:Path = $oldPath }

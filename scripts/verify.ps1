@@ -95,7 +95,40 @@ try {
     Assert-Case "duplicate policy option rejected" "examples/orders_before.json" "examples/orders_after.json" 2 "error" -Extra @("--expect-values","examples/orders_expected.json","--expect-values","examples/orders_expected.json")
     Assert-Case "malformed policy rejected" "examples/orders_before.json" "examples/orders_after.json" 2 "error" -Extra @("--expect-values",$badJson)
     Assert-Case "missing policy rejected" "examples/orders_before.json" "examples/orders_after.json" 2 "error" -Extra @("--expect-values","examples/no_such_file.json")
-    Write-Output "All 26 CLI integration cases passed."
+    $profileLines = & $exe "--validate" "examples/config_after.json" "--min-records" "2"
+    $profileExit = $LASTEXITCODE
+    $profile = ($profileLines -join [Environment]::NewLine) | ConvertFrom-Json
+    if ($profileExit -ne 0 -or $profile.status -ne "pass" -or $profile.mode -ne "validate" -or $profile.record_count -ne 2 -or $profile.field_count -ne 5 -or $profile.distinct_field_count -ne 3 -or $profile.null_count -ne 1 -or $profile.empty_string_count -ne 0 -or $profile.empty_record_count -ne 0 -or $profile.below_minimum -or ($profileLines -join "") -match 'terminal-a|threshold|12\.5') {
+        throw "Preflight profile incorrect or leaks data"
+    }
+    Write-Output "PASS snapshot preflight statistics"
+    $emptyFile = Join-Path $tmp "empty.json"
+    [IO.File]::WriteAllText($emptyFile, '[]')
+    function Assert-Validate([string]$Name,[string]$File,[int]$Exit,[string]$Status,[string[]]$Extra=@()) {
+        $lines = & $exe "--validate" $File @Extra
+        $actual = $LASTEXITCODE
+        $report = ($lines -join [Environment]::NewLine) | ConvertFrom-Json
+        if ($actual -ne $Exit -or $report.status -ne $Status) { throw "$Name expected $Exit/$Status; got $actual/$($report.status)" }
+        Write-Output "PASS $Name"
+    }
+    Assert-Validate "valid empty preflight with no floor" $emptyFile 0 "pass"
+    Assert-Validate "empty preflight below floor" $emptyFile 1 "fail" -Extra @("--min-records","1")
+    Assert-Validate "malformed preflight rejected" $badJson 2 "error"
+    Assert-Validate "overflowing minimum rejected" $emptyFile 2 "error" -Extra @("--min-records","2147483648")
+    Assert-Validate "maximum minimum accepted" $emptyFile 1 "fail" -Extra @("--min-records","2147483647")
+    Assert-Validate "nondecimal minimum rejected" $emptyFile 2 "error" -Extra @("--min-records","1e3")
+    Assert-Case "empty snapshots equal without coverage guard" $emptyFile $emptyFile 0 "pass" 0
+    Assert-Case "equal empty snapshots fail coverage guard" $emptyFile $emptyFile 1 "fail" 0 -Extra @("--min-records","1")
+    Assert-Case "comparison floor satisfied" "examples/config_before.json" "examples/config_after.json" 0 "pass" 0 -Extra @("--min-records","2")
+    Assert-Case "duplicate minimum rejected" "examples/config_before.json" "examples/config_after.json" 2 "error" -Extra @("--min-records","1","--min-records","1")
+    $floorLines = & $exe "examples/config_before.json" $emptyFile "--min-records" "1" "--summary-only"
+    $floorExit = $LASTEXITCODE
+    $floor = ($floorLines -join [Environment]::NewLine) | ConvertFrom-Json
+    if ($floorExit -ne 1 -or $floor.status -ne "fail" -or $floor.before_below_minimum -or -not $floor.after_below_minimum -or $floor.minimum_records -ne 1 -or $floor.difference_count -ne 2) {
+        throw "Summary does not report asymmetric floor"
+    }
+    Write-Output "PASS coverage summary identifies which export is short"
+    Write-Output "All 38 CLI integration cases passed."
 }
 finally {
     Pop-Location

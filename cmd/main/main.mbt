@@ -44,16 +44,66 @@ fn fail_cli(message : String, code : Int32) -> Unit {
 }
 
 ///|
+fn parse_minimum(text : String) -> Int32 {
+  if text.is_empty() {
+    return 0
+  }
+  let mut value = 0
+  for ch in text {
+    if ch < '0' || ch > '9' {
+      return 0
+    }
+    let digit = ch.to_int() - '0'.to_int()
+    if value > (2147483647 - digit) / 10 {
+      return 0
+    }
+    value = value * 10 + digit
+  }
+  value
+}
+
+///|
+async fn validate_cli(args : Array[String]) -> Unit {
+  let mut min_records = 0
+  if args.length() != 3 && args.length() != 5 {
+    fail_cli("Expected --validate FILE.json [--min-records N]", 2)
+    return
+  }
+  if args.length() == 5 {
+    min_records = parse_minimum(args[4])
+    if args[3] != "--min-records" || min_records <= 0 {
+      fail_cli(
+        "Expected --min-records and a positive 32-bit decimal integer", 2,
+      )
+      return
+    }
+  }
+  let snapshot = load_snapshot(args[2]) catch {
+    e => {
+      fail_cli("Invalid snapshot: \{describe_error(e)}", 2)
+      return
+    }
+  }
+  println(@lib.snapshot_profile(snapshot, min_records~).stringify(indent=2))
+  if snapshot.length() < min_records {
+    @env.exit(1)
+  }
+}
+
+///|
 async fn main {
   let args = @env.args()
   if args.length() == 2 && (args[1] == "--help" || args[1] == "-h") {
     println("MoonMigrateLab: offline migration snapshot comparison")
     println(
-      "Usage: MoonMigrateLab BEFORE.json AFTER.json [--allow-change KEY FIELD]... [--expect-values POLICY.json] [--summary-only]",
+      "Usage: MoonMigrateLab BEFORE.json AFTER.json [--allow-change KEY FIELD]... [--expect-values POLICY.json] [--min-records N] [--summary-only]",
     )
-    println(
-      "Exit status: 0 no blocking differences, 1 blocking differences, 2 invalid input",
-    )
+    println("       MoonMigrateLab --validate FILE.json [--min-records N]")
+    println("Exit status: 0 checks pass, 1 checks fail, 2 invalid input")
+    return
+  }
+  if args.length() >= 2 && args[1] == "--validate" {
+    validate_cli(args)
     return
   }
   if args.length() < 3 {
@@ -64,6 +114,7 @@ async fn main {
   let mut index = 3
   let mut summary_only = false
   let mut policy_path : String? = None
+  let mut min_records = 0
   while index < args.length() {
     if args[index] == "--summary-only" {
       if summary_only {
@@ -72,6 +123,21 @@ async fn main {
       }
       summary_only = true
       index = index + 1
+      continue
+    }
+    if args[index] == "--min-records" {
+      if min_records > 0 || index + 1 >= args.length() {
+        fail_cli("Expected one --min-records N option", 2)
+        return
+      }
+      min_records = parse_minimum(args[index + 1])
+      if min_records <= 0 {
+        fail_cli(
+          "Expected a positive 32-bit decimal integer for --min-records", 2,
+        )
+        return
+      }
+      index = index + 2
       continue
     }
     if args[index] == "--expect-values" {
@@ -84,10 +150,7 @@ async fn main {
       continue
     }
     if args[index] != "--allow-change" || index + 2 >= args.length() {
-      fail_cli(
-        "Expected --allow-change KEY FIELD, --expect-values POLICY.json or --summary-only after filenames",
-        2,
-      )
+      fail_cli("Unknown or incomplete comparison option; use --help", 2)
       return
     }
     let key = args[index + 1]
@@ -144,9 +207,12 @@ async fn main {
     after.length(),
     comparison,
     summary_only~,
+    min_records~,
   )
   println(report.stringify(indent=2))
-  if !comparison.passed() {
+  if !comparison.passed() ||
+    before.length() < min_records ||
+    after.length() < min_records {
     @env.exit(1)
   }
 }

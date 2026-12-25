@@ -14,8 +14,8 @@ From the repository root:
 
 The JSON report contains status, before/after counts, five blocking difference counts by kind, and a deterministic list of differences. Exit codes:
 
-- 0: no blocking differences or failed expectations (identical snapshots by default).
-- 1: valid inputs, blocking differences or failed expectations found.
+- 0: all enabled checks pass (identical snapshots by default).
+- 1: valid inputs, but a difference, expectation, or minimum-record check fails.
 - 2: malformed, ambiguous, missing or unreadable input.
 
 Test other included scenarios:
@@ -52,6 +52,20 @@ Use `--summary-only` to produce a smaller report without record identifiers or f
     moon run --target native cmd/main -- examples/orders_before.json examples/orders_after.json --summary-only
 
 The exit code is unchanged. The JSON contains the five per-kind blocking counts under difference_counts, the total blocking count, allowed-change, unused-rule and expectation counts, and mode=summary. Detailed difference arrays are omitted, not silently cleared. Only use the summary for high-level reporting; keep full reports for diagnosis. Counts themselves can still be sensitive.
+
+## Snapshot preflight and coverage guard
+
+Validate an export on its own before starting the migration:
+
+    moon run --target native cmd/main -- --validate examples/config_before.json --min-records 2
+
+The same strict parser checks all records and returns an identifier-free JSON profile: record count, total fields (cells), distinct field names, nulls, empty strings and empty records. The optional minimum rejects an unexpectedly short export; valid empty snapshots are accepted without a minimum.
+
+For a migration comparison, set the floor for both exports:
+
+    moon run --target native cmd/main -- examples/config_before.json examples/config_after.json --min-records 2
+
+If either side is below the provided positive integer, the result fails (exit 1), even when both snapshots are identical. The report includes minimum_records, before_below_minimum and after_below_minimum in both report modes. Malformed input or invalid command options return 2. A record floor only guards against insufficient counts; it is not a substitute for verifying export completeness.
 
 ## Input format
 

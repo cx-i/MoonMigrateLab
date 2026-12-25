@@ -12,7 +12,7 @@ pub fn compare_order_rows(Array[OrderRow], Array[OrderRow]) -> Array[RowFinding]
 
 pub fn compare_snapshots(Map[String, Record], Map[String, Record], Array[AllowedChange], expected? : Array[ExpectedValue]) -> Comparison
 
-pub fn comparison_report(Int32, Int32, Comparison, summary_only? : Bool) -> @json.Json
+pub fn comparison_report(Int32, Int32, Comparison, summary_only? : Bool, min_records? : Int32) -> @json.Json
 
 pub fn diff_snapshots(Map[String, Record], Map[String, Record]) -> Array[Difference]
 
@@ -21,6 +21,8 @@ pub fn difference_json(Difference) -> @json.Json
 pub fn parse_expectations(String) -> Array[ExpectedValue] raise
 
 pub fn parse_snapshot(String) -> Map[String, Record] raise
+
+pub fn snapshot_profile(Map[String, Record], min_records? : Int32) -> @json.Json
 
 pub fn snapshot_report(Map[String, Record], Map[String, Record]) -> @json.Json
 

@@ -199,15 +199,74 @@ fn count_by_kind(differences : Array[Difference]) -> Json {
 }
 
 ///|
+/// Preflight checks input shape and summarizes its declared data, not values.
+pub fn snapshot_profile(
+  records : Map[String, Record],
+  min_records~ : Int32 = 0,
+) -> Json {
+  let mut cells = 0
+  let mut null_cells = 0
+  let mut empty_string_cells = 0
+  let mut empty_records = 0
+  let names : Map[String, Bool] = Map([])
+  for _, record in records {
+    if record.fields.is_empty() {
+      empty_records = empty_records + 1
+    }
+    for field, cell in record.fields {
+      names.set(field, true)
+      cells = cells + 1
+      match cell {
+        NullCell => null_cells = null_cells + 1
+        TextCell(text) =>
+          if text.is_empty() {
+            empty_string_cells = empty_string_cells + 1
+          }
+      }
+    }
+  }
+  let below = records.length() < min_records
+  Json::object(
+    Map([
+      ("status", Json::string(if below { "fail" } else { "pass" })),
+      ("mode", Json::string("validate")),
+      ("record_count", Json::number(records.length().to_double())),
+      ("field_count", Json::number(cells.to_double())),
+      ("distinct_field_count", Json::number(names.length().to_double())),
+      ("null_count", Json::number(null_cells.to_double())),
+      ("empty_string_count", Json::number(empty_string_cells.to_double())),
+      ("empty_record_count", Json::number(empty_records.to_double())),
+      ("minimum_records", Json::number(min_records.to_double())),
+      ("below_minimum", Json::boolean(below)),
+    ]),
+  )
+}
+
+///|
 pub fn comparison_report(
   before_count : Int32,
   after_count : Int32,
   comparison : Comparison,
   summary_only~ : Bool = false,
+  min_records~ : Int32 = 0,
 ) -> Json {
   let differences = comparison.differences
+  let before_below = before_count < min_records
+  let after_below = after_count < min_records
   let result : Map[String, Json] = Map([
-    ("status", Json::string(if comparison.passed() { "pass" } else { "fail" })),
+    (
+      "status",
+      Json::string(
+        if comparison.passed() && !before_below && !after_below {
+          "pass"
+        } else {
+          "fail"
+        },
+      ),
+    ),
+    ("minimum_records", Json::number(min_records.to_double())),
+    ("before_below_minimum", Json::boolean(before_below)),
+    ("after_below_minimum", Json::boolean(after_below)),
     ("before_records", Json::number(before_count.to_double())),
     ("after_records", Json::number(after_count.to_double())),
     ("difference_count", Json::number(differences.length().to_double())),
