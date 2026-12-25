@@ -8,7 +8,9 @@ try {
     $root = (Get-Location).Path
     $sha = (git rev-parse HEAD).Trim()
     if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-f]{40}$') { throw "Cannot identify revision" }
-    if (git status --porcelain --untracked-files=no) { throw "Commit tracked source changes before packaging" }
+    $trackedChanges = @(git status --porcelain --untracked-files=no)
+    if ($LASTEXITCODE -ne 0) { throw "Cannot verify tracked workspace" }
+    if ($trackedChanges.Count -gt 0) { throw ("Commit tracked source changes before packaging: " + ($trackedChanges -join "; ")) }
     $mod = [IO.File]::ReadAllText((Join-Path $root "moon.mod"))
     $version = [regex]::Match($mod, '(?m)^version\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"').Groups[1].Value
     if (-not $version) { throw "Cannot identify version" }
@@ -74,6 +76,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Source archive failed" }
     Get-FileHash -LiteralPath $zip,$sourceZip -Algorithm SHA256 | Format-Table -AutoSize
     Write-Output "Verified packages: $zip; $sourceZip"
+}
+catch {
+    if ($env:GITHUB_ACTIONS -eq "true") {
+        $message = $_.Exception.Message.Replace("%","%25").Replace([string][char]13,"%0D").Replace([string][char]10,"%0A")
+        Write-Output "::error title=Windows package verification::$message"
+    }
+    throw
 }
 finally {
     $env:Path = $oldPath
