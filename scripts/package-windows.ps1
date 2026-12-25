@@ -27,7 +27,8 @@ try {
     $dist = Join-Path $root "_build/dist"
     $zip = Join-Path $dist "$name.zip"
     $sourceZip = Join-Path $dist "MoonMigrateLab-v$version-source-$($sha.Substring(0,7)).zip"
-    if ((Test-Path -LiteralPath $zip) -or (Test-Path -LiteralPath $sourceZip)) { throw "Package for this revision already exists" }
+    $demoZip = Join-Path $dist "MoonMigrateLab-v$version-demo-$($sha.Substring(0,7)).zip"
+    if ((Test-Path -LiteralPath $zip) -or (Test-Path -LiteralPath $sourceZip) -or (Test-Path -LiteralPath $demoZip)) { throw "Package for this revision already exists" }
     New-Item -ItemType Directory -Force -Path $dist | Out-Null
     $stage = Join-Path $dist ("stage-" + [guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path (Join-Path $stage "examples") -Force | Out-Null
@@ -43,7 +44,9 @@ try {
         if ($file -notmatch '^examples/[a-zA-Z0-9_-]+\.(json|csv)$') { throw "Unexpected example path" }
         Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $stage "examples")
     }
-    Copy-Item -LiteralPath (Join-Path $root "scripts/run_sqlite.py") -Destination $stage
+    foreach ($adapter in @("run_sqlite.py","demo_sqlite.py","demo.ps1","Run-Demo.cmd")) {
+        Copy-Item -LiteralPath (Join-Path $root "scripts/$adapter") -Destination $stage
+    }
     New-Item -ItemType Directory -Path (Join-Path $stage "sqlite_examples") -Force | Out-Null
     $sqlFixtures = @(git ls-files sqlite_examples)
     if ($LASTEXITCODE -ne 0 -or $sqlFixtures.Count -eq 0) { throw "SQLite examples missing" }
@@ -55,7 +58,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Cannot read compiler version" }
     [IO.File]::WriteAllLines((Join-Path $stage "BUILD.txt"), @("Source revision: $sha", "Version: $version", $versionOutput))
     $instructions = @(
-        'Open PowerShell in the extracted folder.',
+        'QUICK DEMO: Double-click Run-Demo.cmd (requires installed Python 3.11+ with SQLite 3.37+).',
+        'It verifies both success and deliberate failure and opens the report index. No Windows policy changes.',
+        'If Python is on PATH, alternatively run: python -I -B .\demo_sqlite.py',
+        'For the standalone native CLI, open PowerShell in the extracted folder.',
         '.\MoonMigrateLab.exe .\examples\config_before.json .\examples\config_after.json',
         '.\MoonMigrateLab.exe .\examples\orders_before.json .\examples\orders_after.json --summary-only',
         '.\MoonMigrateLab.exe .\examples\invalid_duplicate.json .\examples\config_after.json',
@@ -120,12 +126,26 @@ try {
         $failedReport = Get-Content -Raw -Encoding UTF8 (Join-Path $smoke "sqlite-demo-failure/report.json") | ConvertFrom-Json
         if ($failedReport.status -ne "fail" -or $failedReport.paths[0].status -ne "fail" -or $failedReport.paths[1].status -ne "pass") { throw "Packaged SQLite failure report invalid" }
         Write-Output "PASS packaged SQLite failure demo detects unintended customer change"
+        $oldDemoPython = $env:MOONMIGRATELAB_PYTHON
+        try {
+            $env:MOONMIGRATELAB_PYTHON = $pythonExe
+            $demoLines = & (Join-Path $smoke "Run-Demo.cmd") --no-open
+            $demoCode = $LASTEXITCODE
+            $demoResult = ($demoLines -join [Environment]::NewLine) | ConvertFrom-Json
+            if ($demoCode -ne 0 -or $demoResult.status -ne "pass" -or $demoResult.success_paths -ne 2 -or $demoResult.failure_paths -ne 1) { throw "Packaged one-click demo failed" }
+            $demoIndex = (Resolve-Path -LiteralPath $demoResult.index).Path
+            $demoRoot = Split-Path -Parent $demoIndex
+            if (-not $demoRoot.StartsWith($smoke + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw "Demo path outside smoke workspace" }
+            Copy-Item -LiteralPath (Join-Path $smoke "BUILD.txt") -Destination $demoRoot
+            Compress-Archive -Path (Join-Path $demoRoot "*") -DestinationPath $demoZip
+            Write-Output "PASS packaged one-click demo and independent offline report archive"
+        } finally { $env:MOONMIGRATELAB_PYTHON = $oldDemoPython }
     }
     finally { Pop-Location; $env:Path = $oldPath }
     git archive --format=zip --output=$sourceZip HEAD
     if ($LASTEXITCODE -ne 0) { throw "Source archive failed" }
-    Get-FileHash -LiteralPath $zip,$sourceZip -Algorithm SHA256 | Format-Table -AutoSize
-    Write-Output "Verified packages: $zip; $sourceZip"
+    Get-FileHash -LiteralPath $zip,$sourceZip,$demoZip -Algorithm SHA256 | Format-Table -AutoSize
+    Write-Output "Verified packages: $zip; $sourceZip; $demoZip"
 }
 catch {
     if ($env:GITHUB_ACTIONS -eq "true") {

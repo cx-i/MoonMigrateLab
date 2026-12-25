@@ -1,8 +1,23 @@
-# MoonMigrateLab v0.4
+# MoonMigrateLab v0.4.1
 
 Offline validator for normalized before/after data snapshots. The program detects accidental changes during a migration or export/import process by comparing records with stable keys, rather than comparing file order, row counts or aggregate totals alone.
 
 The MoonBit core compares **exported JSON snapshots** and imports CSV. The optional SQLite migration harness introduced in v0.4 runs user-supplied SQL on fresh in-memory SQLite databases, invokes the MoonBit comparator for data and schema checks, and produces JSON and HTML path reports. The MoonBit core still has no external package dependency. The adapter uses Python 3.11+ with its standard-library sqlite3 module (SQLite 3.37+); it is not a general database migration engine.
+
+## Reviewer quick demo
+
+From the extracted Windows x64 package, double-click Run-Demo.cmd to run both shipped synthetic SQLite scenarios and open the verified demo index in the default browser. The launcher looks for an installed Python 3.11+ with SQLite 3.37+ and does not change PATH or PowerShell execution policy. Alternatively, from the package folder:
+
+    python -I -B .\demo_sqlite.py
+
+The command succeeds only when the normal migration and rollback both pass and the deliberately corrupted migration is rejected with the exact expected customer-field difference, while the independent second path remains green. It creates a new directory each run and prints the index.html location. The generated index links to both JSON and self-contained bilingual HTML reports. A separate demo ZIP from CI contains already-generated reports (no Python required to view); extract it and open index.html. BUILD.txt identifies the tested revision. These are synthetic-data results, not proof of a production migration.
+
+From source, build the Native CLI first:
+
+    moon build --target native cmd/main
+    python -I -B .\scripts\demo_sqlite.py
+
+Use the full path to an installed Python interpreter if it is not on PATH. PowerShell 7 users may also run pwsh -File .\scripts\demo.ps1 -Open; the double-click launcher does not rely on PowerShell script execution permissions.
 
 ## Quick start (Windows)
 
@@ -154,13 +169,13 @@ The Windows verification script builds the actual CLI, checks both targets witho
 
 ## Windows package
 
-After a successful GitHub Actions run, the Artifacts section contains the Windows x64 ZIP and source ZIP for that exact revision (GitHub login may be required; artifacts expire). Extract the Windows ZIP and run the examples in RUN.txt. BUILD.txt records the revision and toolchain.
+After a successful GitHub Actions run, the Artifacts section contains the Windows x64 ZIP, source ZIP, and completed demo-report ZIP for that exact revision (GitHub login may be required; artifacts expire). Extract the Windows ZIP and run the examples in RUN.txt. BUILD.txt records the revision and toolchain.
 
 To build and smoke-test both packages locally from a clean tracked checkout:
 
     pwsh -File .\scripts\package-windows.ps1 -Python python
 
-The script tests the extracted executable using absolute paths containing Chinese characters and spaces, and checks exit codes 0, 1, and 2 with a minimal process PATH. This is a build-machine smoke test, not an independent clean-Windows qualification. The package contains the executable, tracked synthetic JSON/CSV and SQLite SQL examples, optional Python runner, license, and usage/build information. Running the optional SQLite harness requires a separately installed Python interpreter; the native JSON/CSV CLI does not.
+The script tests the extracted executable using absolute paths containing Chinese characters and spaces, and checks exit codes 0, 1, and 2 with a minimal process PATH. This is a build-machine smoke test, not an independent clean-Windows qualification. The package contains the executable, tracked synthetic JSON/CSV and SQLite SQL examples, optional Python runner and demo launcher, license, and usage/build information. Running the optional SQLite harness requires a separately installed Python interpreter; the native JSON/CSV CLI does not.
 
 ## License
 

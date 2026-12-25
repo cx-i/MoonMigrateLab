@@ -1,5 +1,6 @@
 """End-to-end tests of the SQLite adapter against the compiled MoonBit CLI."""
 import argparse
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import shutil
@@ -19,6 +20,33 @@ def check(condition, message):
 
 def find_stage(path, name):
     return next(stage for stage in path["stages"] if stage["stage"] == name)
+
+
+class AuditPage(HTMLParser):
+    def __init__(self, source):
+        super().__init__()
+        self.ids = set()
+        self.links = []
+        self.open_details = set()
+        self.scripts = 0
+        self.feed(source)
+
+    def handle_starttag(self, tag, attributes):
+        attrs = dict(attributes)
+        if attrs.get("id"):
+            check(attrs["id"] not in self.ids, "duplicate report element ID")
+            self.ids.add(attrs["id"])
+        if tag == "a" and "href" in attrs:
+            self.links.append(attrs["href"])
+        if tag == "details" and "open" in attrs:
+            self.open_details.add(attrs.get("id"))
+        if tag == "script":
+            self.scripts += 1
+
+    def check_navigation(self):
+        check(self.scripts == 0, "report must not rely on executable scripts")
+        check(all(link[1:] in self.ids for link in self.links if link.startswith("#")),
+              "failure or path anchor has no target")
 
 
 def main():
@@ -54,6 +82,12 @@ def main():
                 report = json.loads((output / "report.json").read_text(encoding="utf-8"))
                 html = (output / "report.html").read_text(encoding="utf-8")
                 check(report["status"] == summary["status"] and "<!doctype html>" in html, "missing report")
+                page = AuditPage(html)
+                page.check_navigation()
+                for index, path in enumerate(report["paths"], 1):
+                    for number, stage in enumerate(path["stages"], 1):
+                        if stage["status"] == "fail":
+                            check(f"path-{index}-stage-{number}" in page.open_details, "failed stage is not expanded")
                 if verify:
                     verify(case, report, html)
             elif existing_output:
@@ -192,6 +226,26 @@ def main():
         scenario("html_escapes_path_names", report_escape, 0,
                  lambda case, report, html: check("<script>" not in html and "&lt;script&gt;" in html, "unsafe HTML injection"))
 
+        demo_out = root / "verified_demo"
+        demo = ROOT / "scripts" / "demo_sqlite.py"
+        launch = [sys.executable, "-I", "-B", str(demo), "--moon", str(exe), "--out", str(demo_out)]
+        result = subprocess.run(launch, capture_output=True, timeout=180)
+        check(result.returncode == 0, "one-command demo failed")
+        demo_summary = json.loads(result.stdout)
+        check(demo_summary["status"] == "pass" and demo_summary["success_paths"] == 2
+              and demo_summary["failure_paths"] == 1, "demo summary incorrect")
+        index_file = demo_out / "index.html"
+        index = AuditPage(index_file.read_text(encoding="utf-8"))
+        expected = {"success/report.html", "success/report.json", "failure/report.html", "failure/report.json"}
+        check(set(index.links) == expected and index.scripts == 0, "demo links incorrect")
+        check(all((demo_out / link).is_file() for link in index.links), "demo report link missing")
+        old_index = index_file.read_bytes()
+        total += 1
+        print("PASS SQLite verified demo index with offline links")
+        second = subprocess.run(launch, capture_output=True, timeout=20)
+        check(second.returncode == 2 and index_file.read_bytes() == old_index, "demo overwrote prior output")
+        total += 1
+        print("PASS SQLite demo refuses existing output")
     print(f"All {total} SQLite integration cases passed.")
 
 

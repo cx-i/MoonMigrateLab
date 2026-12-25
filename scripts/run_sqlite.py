@@ -396,46 +396,159 @@ def run(exe, plan):
                 sqlite_version=sqlite3.sqlite_version, paths=results, target=reference_results)
 
 
+REPORT_CSS = """
+:root{color-scheme:light;--ink:#142c39;--muted:#546773;--line:#dce6e9;--panel:#fff;--green:#116b4e;--red:#ab3036;--blue:#315c9c}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f3f7f8;color:var(--ink);font:15px/1.65 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+a{color:#105a74;text-decoration:none}a:hover{text-decoration:underline}a:focus-visible,summary:focus-visible{outline:3px solid #6cb3ce;outline-offset:4px}
+.wrap{width:100%;max-width:1180px;margin:auto;padding-inline:28px}.hero{background:#102e3c;color:#fff;padding:32px 0 35px;border-bottom:5px solid #299b8b}.hero .wrap{display:flex;align-items:center;justify-content:space-between;gap:28px;flex-wrap:wrap}.hero .wrap>div{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.eyebrow{margin:0 0 8px;text-transform:uppercase;letter-spacing:.12em;font-weight:700;color:#9fddd5;font-size:12px}.brand{margin:0;line-height:1.15;font-size:clamp(30px,4vw,48px);letter-spacing:-.04em}.sub{margin:10px 0 0;color:#c3dce4;font-size:15px}
+.hero-status{padding:13px 19px;border-radius:12px;background:#fff;color:var(--ink);min-width:160px}.hero-status small{display:block;color:var(--muted);font-size:12px;letter-spacing:.05em}.hero-status .badge{margin-top:7px;font-size:15px}
+main{padding:26px 0 38px}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.metric,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 7px #173c4210}.metric{padding:17px 20px;min-width:0;overflow-wrap:anywhere}.metric p{margin:0;color:var(--muted);font-size:13px}.metric strong{display:block;font-size:29px;line-height:1.3;letter-spacing:-.03em;margin:5px 0}.metric small{color:var(--muted);font-size:12px}
+.panel{padding:21px;margin:18px 0}.heading{margin:0 0 5px;font-size:20px;letter-spacing:-.015em}.subtitle{margin:0 0 16px;color:var(--muted);font-size:13px}.paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.path-card{display:block;padding:17px;border:1px solid var(--line);border-radius:11px;color:var(--ink);border-left:4px solid var(--blue);background:#fcfefe;overflow-wrap:anywhere}.path-card:hover{background:#f0f7f8;text-decoration:none}.path-card.pass-card{border-left-color:var(--green)}.path-card.fail-card{border-left-color:var(--red)}.path-card h3{margin:5px 0 8px;font-size:19px}.path-card p{margin:7px 0 0;color:var(--muted);font-size:13px}
+.badge{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;border:1px solid currentColor;border-radius:999px;padding:3px 9px;line-height:1.35;font-size:12px;font-weight:750;background:#edf4f8;color:var(--blue)}.badge.pass{background:#e8f6ef;color:var(--green)}.badge.fail{background:#fceceb;color:var(--red)}.badge.info{background:#edf2ff;color:var(--blue)}
+.failure-list{margin:12px 0 0;padding-left:21px}.failure-list li{margin:5px 0}.note{padding:12px 14px;border-radius:9px;background:#ecf5f5;color:#365761;margin:13px 0}.warning-note{background:#fff1ed;color:#8e332d}
+.path-header{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:8px}.path-header h2{font-size:24px;margin:0;overflow-wrap:anywhere}
+details.stage{border-top:1px solid var(--line);margin:0;scroll-margin-top:20px}details.stage:last-child{border-bottom:0}summary{padding:13px 4px;cursor:pointer;list-style-position:outside;overflow-wrap:anywhere}.summary-text{display:inline-flex;align-items:center;gap:10px;vertical-align:middle;flex-wrap:wrap}.stage-id{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--muted);overflow-wrap:anywhere}.stage-count{color:var(--muted);font-size:12px;border-radius:6px;padding:3px 8px;background:#f0f5f6}.detail{padding:0 5px 16px}.detail p{margin:8px 0}.detail .small{color:var(--muted);font-size:13px}
+.table-box{max-width:100%;overflow:auto;border:1px solid var(--line);border-radius:9px;margin-top:12px}table{border-collapse:collapse;width:100%;table-layout:fixed;min-width:520px}td,th{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);overflow-wrap:anywhere;word-break:break-word;vertical-align:top}th{font-size:12px;color:#3f5663;background:#edf3f5}td{font-family:ui-monospace,Consolas,monospace;font-size:13px}thead th:nth-child(1){width:18%}thead th:nth-child(2){width:23%}thead th:nth-child(3){width:34%}thead th:nth-child(4){width:25%}tr:last-child td{border-bottom:0}tr.row-difference td:first-child,tr.row-expectation td:first-child{color:var(--red);font-weight:700}tr.row-allowed td:first-child{color:var(--green);font-weight:700}
+footer{border-top:1px solid var(--line);padding:17px 0;color:var(--muted);font-size:12px}.small-link{font-weight:600;font-size:13px}
+@media(max-width:760px){.wrap{padding-inline:15px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.paths{grid-template-columns:1fr}.panel{padding:15px;min-width:0}.metric{padding:13px 12px}.hero{padding:24px 0}.hero-status{width:100%}}@media(max-width:560px){summary{list-style-position:inside}.table-box{overflow:visible}table{display:block;min-width:0;table-layout:auto}thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}tbody{display:block}tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px 8px;padding:10px;border-bottom:1px solid var(--line)}tbody tr:last-child{border-bottom:0}td{display:block;border:0;padding:3px;min-width:0}td::before{display:block;font:11px/1.4 system-ui,"Microsoft YaHei",sans-serif;color:var(--muted);margin-bottom:3px;content:""}td:nth-child(1)::before{content:"分类 / Group"}td:nth-child(2)::before{content:"类型 / Kind"}td:nth-child(3)::before{content:"记录 / Record"}td:nth-child(4)::before{content:"字段 / Field"}}@media(max-width:380px){.metrics{grid-template-columns:1fr}}
+@media print{body{background:#fff}.hero{background:#fff;color:var(--ink);border-bottom:2px solid var(--line)}.eyebrow,.sub{color:var(--muted)}.hero-status,.metric,.panel{box-shadow:none}.panel{break-inside:avoid}.wrap{max-width:none;padding:0}.table-box{overflow:visible}table{min-width:0}}
+"""
+
+STAGE_LABELS = {
+    "setup": "初始化历史数据库",
+    "capture_before": "采集升级前快照",
+    "capture_after": "采集升级后快照",
+    "capture_rollback": "采集回退后快照",
+    "upgrade_data": "核对升级数据与预期变更",
+    "schema_changes": "结构变更记录（仅供参考）",
+    "target_schema": "比对目标表结构",
+    "target_data": "比对目标业务数据",
+    "rollback_schema": "检查回退表结构",
+    "rollback_data": "检查回退业务数据",
+}
+
+
 def render_html(report):
-    esc = lambda value: html.escape(str(value), quote=True)
-    body = []
-    for path in report.get("paths", []):
-        body.append(f'<section><h2>{esc(path["name"])} <span class="{esc(path["status"])}">{esc(path["status"])}</span></h2>')
-        for stage in path["stages"]:
+    def esc(value):
+        return html.escape(str(value), quote=True)
+
+    def badge(state):
+        label = {"pass": "通过 PASS", "fail": "失败 FAIL", "info": "信息 INFO"}.get(state, "未知")
+        style = state if state in {"pass", "fail", "info"} else "info"
+        return f'<span class="badge {style}">{label}</span>'
+
+    def stage_label(stage):
+        if stage.startswith("upgrade:"):
+            return "升级脚本 · " + stage.split(":", 1)[1]
+        if stage.startswith("rollback:"):
+            return "回退脚本 · " + stage.split(":", 1)[1]
+        return STAGE_LABELS.get(stage, stage)
+
+    def metric(label, number, detail):
+        return f'<article class="metric"><p>{esc(label)}</p><strong>{esc(number)}</strong><small>{esc(detail)}</small></article>'
+
+    paths = report.get("paths", [])
+    path_count = len(paths)
+    pass_count = sum(path["status"] == "pass" for path in paths)
+    failed_stages = sum(stage["status"] == "fail" for path in paths for stage in path["stages"])
+    rollback_passes = sum(
+        all(any(stage["stage"] == key and stage["status"] == "pass" for stage in path["stages"])
+            for key in ("rollback_schema", "rollback_data")) for path in paths
+    )
+    allowed = sum(stage.get("report", {}).get("allowed_change_count", 0)
+                  for path in paths for stage in path["stages"] if stage["stage"] == "upgrade_data")
+    stats = "".join([
+        metric("升级路径 / PATHS", f"{pass_count}/{path_count}", "全部检查通过的历史版本路径"),
+        metric("失败阶段 / FAILED", failed_stages, "点击下方失败项定位原因"),
+        metric("预期变更 / ALLOWED", allowed, "仅统计升级数据检查中的允许变更"),
+        metric("回退验证 / ROLLBACK", f"{rollback_passes}/{path_count}", "原始结构与业务数据均恢复"),
+    ])
+    overview, failures, sections = [], [], []
+    for index, path in enumerate(paths, 1):
+        pid = f"path-{index}"
+        path_status = path["status"]
+        stages = path["stages"]
+        n_pass = sum(s["status"] == "pass" for s in stages)
+        n_fail = sum(s["status"] == "fail" for s in stages)
+        n_info = sum(s["status"] == "info" for s in stages)
+        state_class = "pass-card" if path_status == "pass" else "fail-card"
+        overview.append(f'<a class="path-card {state_class}" href="#{pid}">{badge(path_status)}'
+                        f'<h3>{esc(path["name"])}</h3><p>{n_pass} 通过 · {n_fail} 失败 · {n_info} 信息</p>'
+                        '<p>查看迁移、目标和回退阶段 →</p></a>')
+        sections.append(f'<section class="panel" id="{pid}"><div class="path-header">'
+                        f'<h2>{esc(path["name"])}</h2>{badge(path_status)}</div>'
+                        '<p class="subtitle">按执行顺序列出实际运行的阶段；未执行的阶段不会显示为通过。</p>')
+        for number, stage in enumerate(stages, 1):
+            sid = f"{pid}-stage-{number}"
             state = stage["status"]
-            body.append(f'<details {"open" if state == "fail" else ""}><summary><span class="{esc(state)}">{esc(state)}</span> {esc(stage["stage"])}</summary>')
+            stage_key = stage["stage"]
+            label = stage_label(stage_key)
+            r = stage.get("report", {})
+            if state == "fail":
+                failures.append(f'<li><a href="#{sid}">{esc(path["name"])} · {esc(label)}</a> '
+                                f'<code class="stage-id">{esc(stage_key)}</code></li>')
+            opened = " open" if state == "fail" or (stage_key == "upgrade_data" and r.get("allowed_change_count", 0)) else ""
+            counter = ""
+            if r:
+                counter = (f'<span class="stage-count">差异 {esc(r.get("difference_count", 0))} · '
+                           f'允许 {esc(r.get("allowed_change_count", 0))} · 目标失败 {esc(r.get("expectation_failure_count", 0))}</span>')
+            elif "foreign_key_count" in stage:
+                counter = f'<span class="stage-count">外键违规 {esc(stage["foreign_key_count"])}</span>'
+            sections.append(f'<details class="stage" id="{sid}"{opened}>'
+                            f'<summary><span class="summary-text">{badge(state)} <b>{esc(label)}</b> '
+                            f'<code class="stage-id">{esc(stage_key)}</code>{counter}</span></summary><div class="detail">')
             if "error" in stage:
-                body.append(f'<p>{esc(stage["error"])}</p>')
+                sections.append(f'<p class="note warning-note">执行错误 / ERROR: {esc(stage["error"])}</p>')
             if "foreign_key_count" in stage:
-                body.append(f'<p>Foreign-key violations: {esc(stage["foreign_key_count"])}</p>')
+                sections.append(f'<p class="small">声明的外键违规 / Foreign-key violations: {esc(stage["foreign_key_count"])}</p>')
                 for fk in stage.get("foreign_key_violations", []):
-                    body.append(f'<p>{esc(fk["table"])} &rarr; {esc(fk["parent"])} (FK {esc(fk["foreign_key_id"])})</p>')
+                    sections.append(f'<p>{esc(fk["table"])} → {esc(fk["parent"])} (FK {esc(fk["foreign_key_id"])})</p>')
             if "records" in stage:
-                body.append(f'<p>Business records: {esc(stage["records"])}; schema entries: {esc(stage["schema_entries"])}</p>')
-            if "report" in stage:
-                r = stage["report"]
-                body.append(f'<p>Differences: {esc(r.get("difference_count", 0))}; allowed: {esc(r.get("allowed_change_count", 0))}; expectation failures: {esc(r.get("expectation_failure_count", 0))}</p>')
+                sections.append(f'<p>业务记录 {esc(stage["records"])} 条 · 表结构条目 {esc(stage["schema_entries"])} 项</p>')
+            if r:
                 if r.get("before_below_minimum") or r.get("after_below_minimum"):
-                    body.append('<p>Minimum record count was not met.</p>')
+                    sections.append('<p class="note warning-note">Minimum record count was not met. 最低记录数检查未通过。</p>')
                 rows = []
-                for key, group in (("differences", "difference"), ("allowed_changes", "allowed"),
-                                   ("expectation_failures", "expectation"), ("unused_rules", "unused")):
+                for key, group, name in (("differences", "difference", "差异"),
+                                         ("allowed_changes", "allowed", "允许变更"),
+                                         ("expectation_failures", "expectation", "目标失败"),
+                                         ("unused_rules", "unused", "未使用规则")):
                     for item in r.get(key, []):
-                        rows.append("<tr>" + "".join(f"<td>{esc(value)}</td>" for value in (
-                            group, item.get("kind", item.get("reason", "")), item.get("key", ""), item.get("field", "")
+                        rows.append(f'<tr class="row-{group}">' + "".join(f"<td>{esc(value)}</td>" for value in (
+                            name, item.get("kind", item.get("reason", "")), item.get("key", ""), item.get("field", "")
                         )) + "</tr>")
                 if rows:
-                    body.append("<table><thead><tr><th>Group</th><th>Kind</th><th>Record</th><th>Field</th></tr></thead><tbody>" + "".join(rows) + "</tbody></table>")
-            body.append("</details>")
-        body.append("</section>")
-    status = esc(report["status"])
-    return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>MoonMigrateLab migration report</title><style>body{font:16px system-ui;margin:2rem auto;max-width:1000px;padding:0 1rem;color:#193044;background:#f5f7fa}'
-            'section{background:#fff;border:1px solid #d8e1e7;border-radius:12px;padding:1rem;margin:1rem 0}details{padding:.6rem 0;border-bottom:1px solid #e4ebef}'
-            '.pass{color:#087343}.fail{color:#a62020}.info{color:#365f91}span{font-weight:700}summary{cursor:pointer}table{border-collapse:collapse;width:100%;overflow-wrap:anywhere}td,th{border:1px solid #dae3e9;padding:.4rem;text-align:left}th{background:#edf3f6}</style></head>'
-            f'<body><h1>MoonMigrateLab</h1><p>SQLite migration/rollback verification · <span class="{status}">{status}</span></p>'
-            '<p>Schema changes are informational; upgrade, target and rollback checks determine acceptance. Reports omit business cell values but may contain sensitive identifiers.</p>'
-            + "".join(body) + "</body></html>")
+                    sections.append('<div class="table-box"><table><thead><tr><th>分类 / Group</th><th>类型 / Kind</th>'
+                                    '<th>记录标识 / Record</th><th>字段 / Field</th></tr></thead><tbody>'
+                                    + "".join(rows) + '</tbody></table></div>')
+                else:
+                    sections.append('<p class="small">无待列出的变更记录。</p>')
+            sections.append("</div></details>")
+        sections.append('</section>')
+    if failures:
+        failures_html = '<p class="note warning-note">检测到失败阶段。先查看以下定位链接，再检查对应 SQL 或数据映射。</p><ul class="failure-list">' + "".join(failures) + '</ul>'
+    else:
+        failures_html = '<p class="note">所有实际执行的验证阶段均通过。合法结构变更单独列为信息，不计入失败。</p>'
+    status = report["status"]
+    return (
+        '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
+        '<title>MoonMigrateLab · 迁移验收报告</title><style>' + REPORT_CSS + '</style></head><body>'
+        '<header class="hero"><div class="wrap"><div><p class="eyebrow">OFFLINE MIGRATION VALIDATOR / SQLITE + MOONBIT</p>'
+        '<h1 class="brand">MoonMigrateLab</h1><p class="sub">数据库迁移与回退验收 · Migration verification</p></div>'
+        '<div class="hero-status"><small>整体结果 / RESULT</small>' + badge(status) + '</div></div></header>'
+        '<main class="wrap"><div class="metrics">' + stats + '</div><section class="panel">'
+        '<h2 class="heading">路径总览 / Migration paths</h2><p class="subtitle">各历史版本独立运行，并与同一份目标版本比对。</p>'
+        '<div class="paths">' + "".join(overview) + '</div></section>'
+        '<section class="panel"><h2 class="heading">失败定位 / Actionable findings</h2>' + failures_html + '</section>'
+        + "".join(sections) + '</main><footer><div class="wrap">'
+        '<p>SQLite ' + esc(report.get("sqlite_version", "")) + ' · MoonBit 核心快照比对 · 自包含离线报告</p>'
+        '<p>报告不显示业务单元格值，但记录标识和表/字段名仍可能敏感。仅验证指定数据、声明的关联和已采集的表结构元数据，不能替代完整生产迁移审计。</p>'
+        '</div></footer></body></html>'
+    )
+
 
 
 def main():
