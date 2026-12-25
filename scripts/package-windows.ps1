@@ -1,4 +1,4 @@
-param([string]$Moon = "moon")
+param([string]$Moon = "moon", [string]$Python = "python")
 $ErrorActionPreference = "Stop"
 $oldLog = $env:RUST_LOG
 $oldPath = $env:Path
@@ -6,6 +6,9 @@ $env:RUST_LOG = "warn"
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     $root = (Get-Location).Path
+    $pythonExe = (Get-Command $Python -CommandType Application -ErrorAction Stop).Source
+    & $pythonExe -I -B -c "import sqlite3,sys; assert sys.version_info >= (3,11) and sqlite3.sqlite_version_info >= (3,37)"
+    if ($LASTEXITCODE -ne 0) { throw "SQLite packaging smoke requires Python 3.11+ with SQLite 3.37+" }
     $sha = (git rev-parse HEAD).Trim()
     if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-f]{40}$') { throw "Cannot identify revision" }
     # Formatting can touch Windows files without changing normalized Git content.
@@ -40,6 +43,14 @@ try {
         if ($file -notmatch '^examples/[a-zA-Z0-9_-]+\.(json|csv)$') { throw "Unexpected example path" }
         Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $stage "examples")
     }
+    Copy-Item -LiteralPath (Join-Path $root "scripts/run_sqlite.py") -Destination $stage
+    New-Item -ItemType Directory -Path (Join-Path $stage "sqlite_examples") -Force | Out-Null
+    $sqlFixtures = @(git ls-files sqlite_examples)
+    if ($LASTEXITCODE -ne 0 -or $sqlFixtures.Count -eq 0) { throw "SQLite examples missing" }
+    foreach ($file in $sqlFixtures) {
+        if ($file -notmatch '^sqlite_examples/[a-zA-Z0-9_-]+\.(json|sql)$') { throw "Unexpected SQLite example path" }
+        Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $stage "sqlite_examples")
+    }
     $versionOutput = (& $Moon version --all) -join [Environment]::NewLine
     if ($LASTEXITCODE -ne 0) { throw "Cannot read compiler version" }
     [IO.File]::WriteAllLines((Join-Path $stage "BUILD.txt"), @("Source revision: $sha", "Version: $version", $versionOutput))
@@ -57,6 +68,10 @@ try {
         '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)',
         '$data = .\MoonMigrateLab.exe --import-csv .\examples\orders_before.csv id',
         'if ($LASTEXITCODE -eq 0) { $data | Set-Content -Encoding utf8 .\before.json }',
+        'Optional SQLite migration and rollback (requires installed Python 3.11+ with SQLite 3.37+):',
+        'python -I -B .\run_sqlite.py --moon .\MoonMigrateLab.exe --plan .\sqlite_examples\plan.json --out .\sqlite-demo',
+        'Open sqlite-demo/report.html. Choose a new output directory each run.',
+        'Expected failure demo: python -I -B .\run_sqlite.py --moon .\MoonMigrateLab.exe --plan .\sqlite_examples\plan_failure.json --out .\sqlite-demo-failure',
         'Windows x64; package smoke-tested on build machine with minimal PATH. Clean-machine runtime prerequisites not independently verified.'
     )
     [IO.File]::WriteAllLines((Join-Path $stage "RUN.txt"), $instructions)
@@ -95,6 +110,16 @@ try {
         Assert-Packaged $ordersBefore $converted 0 "pass"
         Assert-Packaged $configBefore $configAfter 1 "fail" -Extra @("--min-records","3")
         Assert-Packaged $ordersBefore $ordersAfter 0 "pass" -Extra @("--expect-values",(Join-Path $smoke "examples/orders_expected.json"))
+        & $pythonExe -I -B (Join-Path $smoke "run_sqlite.py") --moon $exe --plan (Join-Path $smoke "sqlite_examples/plan.json") --out (Join-Path $smoke "sqlite-demo")
+        if ($LASTEXITCODE -ne 0) { throw "Packaged SQLite upgrade/rollback smoke failed" }
+        $migrationReport = Get-Content -Raw -Encoding UTF8 (Join-Path $smoke "sqlite-demo/report.json") | ConvertFrom-Json
+        if ($migrationReport.status -ne "pass" -or @($migrationReport.paths).Count -ne 2 -or -not (Test-Path -LiteralPath (Join-Path $smoke "sqlite-demo/report.html"))) { throw "Packaged SQLite migration report invalid" }
+        Write-Output "PASS packaged SQLite migration and rollback on two versions"
+        & $pythonExe -I -B (Join-Path $smoke "run_sqlite.py") --moon $exe --plan (Join-Path $smoke "sqlite_examples/plan_failure.json") --out (Join-Path $smoke "sqlite-demo-failure")
+        if ($LASTEXITCODE -ne 1) { throw "Packaged SQLite failure demo did not reject customer change" }
+        $failedReport = Get-Content -Raw -Encoding UTF8 (Join-Path $smoke "sqlite-demo-failure/report.json") | ConvertFrom-Json
+        if ($failedReport.status -ne "fail" -or $failedReport.paths[0].status -ne "fail" -or $failedReport.paths[1].status -ne "pass") { throw "Packaged SQLite failure report invalid" }
+        Write-Output "PASS packaged SQLite failure demo detects unintended customer change"
     }
     finally { Pop-Location; $env:Path = $oldPath }
     git archive --format=zip --output=$sourceZip HEAD

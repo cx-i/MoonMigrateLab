@@ -20,7 +20,7 @@ jobs:
       - name: Build and smoke-test Windows package
         shell: pwsh
         run: .\scripts\package-windows.ps1
-      - name: Native and Wasm tests plus CLI integration
+      - name: Native and Wasm tests, CLI and SQLite integration
         shell: pwsh
         run: .\scripts\verify.ps1
       - name: Upload verified packages

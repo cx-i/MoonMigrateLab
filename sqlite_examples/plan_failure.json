@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "target": {
+    "setup": "v3.sql",
+    "datasets": [
+      {
+        "name": "orders",
+        "table": "orders",
+        "key": "id",
+        "fields": {
+          "customer": "customer_id",
+          "amount_cents": "amount_cents",
+          "note": "note"
+        }
+      }
+    ]
+  },
+  "paths": [
+    {
+      "name": "v1-to-v3",
+      "setup": "v1.sql",
+      "datasets": [
+        {
+          "name": "orders",
+          "table": "orders",
+          "key": "id",
+          "fields": {
+            "customer": "customer",
+            "amount_cents": "amount",
+            "note": "note"
+          }
+        }
+      ],
+      "upgrade": [
+        {
+          "name": "rename columns",
+          "sql": "v1_to_v2.sql"
+        },
+        {
+          "name": "pricing and index",
+          "sql": "v2_to_v3_bad_customer.sql"
+        }
+      ],
+      "rollback": [
+        {
+          "name": "undo pricing and index",
+          "sql": "v3_to_v2.sql"
+        },
+        {
+          "name": "restore column names",
+          "sql": "v2_to_v1.sql"
+        }
+      ],
+      "expected_values": "orders_policy.json",
+      "min_records": 2
+    },
+    {
+      "name": "v2-to-v3",
+      "setup": "v2.sql",
+      "datasets": [
+        {
+          "name": "orders",
+          "table": "orders",
+          "key": "id",
+          "fields": {
+            "customer": "customer_id",
+            "amount_cents": "amount_cents",
+            "note": "note"
+          }
+        }
+      ],
+      "upgrade": [
+        {
+          "name": "pricing and index",
+          "sql": "v2_to_v3.sql"
+        }
+      ],
+      "rollback": [
+        {
+          "name": "undo pricing and index",
+          "sql": "v3_to_v2.sql"
+        }
+      ],
+      "expected_values": "orders_policy.json",
+      "min_records": 2
+    }
+  ]
+}

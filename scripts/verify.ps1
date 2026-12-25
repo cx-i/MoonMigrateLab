@@ -1,4 +1,4 @@
-param([string]$Moon = "moon")
+param([string]$Moon = "moon", [string]$Python = "python")
 $ErrorActionPreference = "Stop"
 $oldLog = $env:RUST_LOG
 $env:RUST_LOG = "warn"
@@ -166,6 +166,8 @@ try {
     }
     Write-Output "PASS quoted UTF-8 BOM CSV and exact multiline fields"
     Write-Output "All 45 CLI integration cases passed."
+    & $Python -I -B .\scripts\test_sqlite.py --moon $exe
+    if ($LASTEXITCODE -ne 0) { throw "SQLite migration integration tests failed" }
 }
 finally {
     Pop-Location

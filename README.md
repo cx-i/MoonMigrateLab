@@ -1,8 +1,8 @@
-# MoonMigrateLab v0.3
+# MoonMigrateLab v0.4
 
 Offline validator for normalized before/after data snapshots. The program detects accidental changes during a migration or export/import process by comparing records with stable keys, rather than comparing file order, row counts or aggregate totals alone.
 
-The current version compares **exported JSON snapshots**. It does not execute SQL or open SQLite databases. SQL migration execution, database schema validation, and an HTML report are explicitly outside this release.
+The MoonBit core compares **exported JSON snapshots** and imports CSV. The optional SQLite migration harness introduced in v0.4 runs user-supplied SQL on fresh in-memory SQLite databases, invokes the MoonBit comparator for data and schema checks, and produces JSON and HTML path reports. The MoonBit core still has no external package dependency. The adapter uses Python 3.11+ with its standard-library sqlite3 module (SQLite 3.37+); it is not a general database migration engine.
 
 ## Quick start (Windows)
 
@@ -24,6 +24,45 @@ Test other included scenarios:
     moon run --target native cmd/main -- examples/inventory_before.json examples/inventory_after.json
 
 Expect 3 and 2 differences respectively and exit code 1. The configuration example compares differently ordered snapshots and should pass.
+
+## SQLite upgrade and rollback verification (v0.4)
+
+This optional harness runs only a fresh in-memory test database per historical version. It never takes a production database as an input. Use trusted, local SQL scripts written for SQLite and a plan JSON; no package installation is required if Python 3.11+ with SQLite 3.37+ is already installed.
+
+Build and run the shipped synthetic example in PowerShell 7:
+
+    moon build --target native cmd/main
+    $exe = ".\_build\native\debug\build\cmd\main\main.exe"
+    python -I -B .\scripts\run_sqlite.py --moon $exe --plan .\sqlite_examples\plan.json --out .\_build\sqlite-demo
+
+Choose a new output directory each time. If Python is not on PATH, use the full path to an installed interpreter instead of python. The Windows ZIP includes the same runner (run_sqlite.py at the package root), SQL fixtures and plan; pass its extracted MoonMigrateLab.exe as --moon.
+
+Open report.html in a browser; report.json contains the same stage-level data. A second shipped plan intentionally changes the customer while both intended prices are correct:
+
+    python -I -B .\scripts\run_sqlite.py --moon $exe --plan .\sqlite_examples\plan_failure.json --out .\_build\sqlite-demo-failure
+
+This plan must return 1: the first path detects the customer mismatch and failed data restoration, while the independent second path passes. Exit status 0 means all paths passed, 1 means at least one valid test path failed, and 2 indicates invalid plan/input or invocation error. Neither output file contains business cell values, but record identifiers, physical table names and field names may be sensitive. Scratch snapshots are generated only during a run and removed afterwards.
+
+The included example uses two independently seeded historical versions of an orders database. Both upgrade to the same independently prepared target version. The first version renames columns, the second changes two order amounts, and both add the expected index. The MoonBit comparer checks exact expected amounts; the unchanged customer mapping must also match. The supplied down scripts are then executed against each upgraded database (not a recreated seed). The original structure and selected data must be restored.
+
+### Plan format and checks
+
+See sqlite_examples/plan.json for a complete example. Version 1 requires:
+
+- target: setup (canonical latest database SQL) and datasets (the final logical record mapping).
+- paths: up to eight named historical test paths; each provides setup, datasets (its original logical mapping), upgrade and rollback arrays of named SQL steps, an optional expected_values policy file and min_records (default 1). Each phase has 1–16 steps, run in the declared order on the same test database. Each path is isolated from the others.
+- A dataset specifies name, table, key, and fields: a mapping from logical field names to physical column names. Keep dataset names and logical fields stable across renamed columns. The normalized record key is dataset-name:business-key; dataset names must not contain colons. The adapter uses exact identifier matching and quotes physical identifiers. A missing column or duplicate normalized key fails rather than fabricating data.
+- SQLite integers and text are normalized to exact strings, null remains null; blank text remains blank. The adapter rejects BLOB and REAL values rather than silently coercing them. Normalize those values to text yourself in source SQL if needed. Integer/text storage type is not separately compared as business data.
+- The comparator checks original-to-upgraded data (using optional expected target-value rules), upgraded-to-canonical target data and schema, then restored-to-original data and schema. Original-to-upgraded schema changes are reported as informational: legitimate structural changes are verified against the canonical target. A minimum count is a floor across the exported datasets, not a proof of completeness.
+- Table structure is captured from SQLite table_list, table_xinfo, foreign_key_list, index_list and index_xinfo: table flags, column ordering/type/nullability/default/PK/hidden attributes, declared foreign keys and index metadata. The harness checks declared SQLite foreign-key violations after each script, with enforcement on. It does not infer undeclared relationships, compare trigger/view definitions, or prove equivalence of CHECK, generated-column, expression-index or partial-index expressions.
+- Each SQL script is limited to 256 KiB and has an approximate 10-second SQLite progress-handler deadline. File references must resolve inside the plan directory. ATTACH/DETACH, script PRAGMAs, virtual tables and extension/file SQL functions are disallowed. Scripts must finish any explicit transaction. A failed SQL step ends that path without continuing to later steps; other paths still run. These limits and isolation are not a general security sandbox for hostile SQL. Use trusted synthetic migration fixtures. Do not run arbitrary external scripts or connect production data.
+- JSON report stages distinguish SQL execution, capture, comparison and rollback. HTML escapes report text and shows each path, failing stage, difference type, record/field identifiers and declared relationships. A final data mismatch is attributed to the verification stage, not an unproven individual SQL statement.
+
+Test the adapter with the same native CLI:
+
+    python -I -B .\scripts\test_sqlite.py --moon $exe
+
+The suite exercises success across historical versions, an unintended customer change, schema drift, foreign-key enforcement, incorrect rollback data/schema, wrong expected value, missing column, duplicate key, disallowed SQL, path boundaries and HTML safety.
 
 ## Expected changes (optional)
 
@@ -103,7 +142,7 @@ Requirements:
 - Duplicate keys or JSON object members cause an input error. Limit each input file to 8 MiB.
 - Neither input is changed. The report records changed keys and field names, not field contents; still avoid sharing reports with sensitive identifiers publicly.
 
-If exporting from SQLite or another database, select the same stable key and named business fields in both snapshots. Do not claim that this proves foreign-key correctness, database integrity, backwards compatibility, or correctness of an intended business transformation. It checks equality of the declared exported records only.
+If exporting snapshots manually, select the same stable key and named business fields in both snapshots. A snapshot comparison alone does not prove foreign-key correctness, database integrity, backwards compatibility, or correctness of an intended business transformation. The optional SQLite harness additionally checks declared foreign-key constraints and the specified schema metadata; undeclared invariants and unselected data are still outside its scope.
 
 ## Tests
 
@@ -119,9 +158,9 @@ After a successful GitHub Actions run, the Artifacts section contains the Window
 
 To build and smoke-test both packages locally from a clean tracked checkout:
 
-    pwsh -File .\scripts\package-windows.ps1
+    pwsh -File .\scripts\package-windows.ps1 -Python python
 
-The script tests the extracted executable using absolute paths containing Chinese characters and spaces, and checks exit codes 0, 1, and 2 with a minimal process PATH. This is a build-machine smoke test, not an independent clean-Windows qualification. The package contains only the executable, tracked synthetic JSON and CSV examples, license, and usage/build information.
+The script tests the extracted executable using absolute paths containing Chinese characters and spaces, and checks exit codes 0, 1, and 2 with a minimal process PATH. This is a build-machine smoke test, not an independent clean-Windows qualification. The package contains the executable, tracked synthetic JSON/CSV and SQLite SQL examples, optional Python runner, license, and usage/build information. Running the optional SQLite harness requires a separately installed Python interpreter; the native JSON/CSV CLI does not.
 
 ## License
 
