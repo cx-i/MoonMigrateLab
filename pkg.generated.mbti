@@ -10,13 +10,15 @@ pub fn compare(Snapshot, Snapshot) -> Array[Finding]
 
 pub fn compare_order_rows(Array[OrderRow], Array[OrderRow]) -> Array[RowFinding]
 
-pub fn compare_snapshots(Map[String, Record], Map[String, Record], Array[AllowedChange]) -> Comparison
+pub fn compare_snapshots(Map[String, Record], Map[String, Record], Array[AllowedChange], expected? : Array[ExpectedValue]) -> Comparison
 
 pub fn comparison_report(Int32, Int32, Comparison, summary_only? : Bool) -> @json.Json
 
 pub fn diff_snapshots(Map[String, Record], Map[String, Record]) -> Array[Difference]
 
 pub fn difference_json(Difference) -> @json.Json
+
+pub fn parse_expectations(String) -> Array[ExpectedValue] raise
 
 pub fn parse_snapshot(String) -> Map[String, Record] raise
 
@@ -44,7 +46,10 @@ pub(all) struct Comparison {
   differences : Array[Difference]
   allowed_changes : Array[Difference]
   unused_rules : Array[AllowedChange]
+  expectation_count : Int32
+  expectation_failures : Array[ExpectationFailure]
 }
+pub fn Comparison::passed(Self) -> Bool
 
 #derive(Eq)
 pub(all) enum Difference {
@@ -53,6 +58,19 @@ pub(all) enum Difference {
   MissingField(String, String)
   AddedField(String, String)
   ChangedField(String, String)
+}
+
+pub(all) struct ExpectationFailure {
+  key : String
+  field : String
+  reason : String
+}
+
+#derive(Eq)
+pub(all) struct ExpectedValue {
+  key : String
+  field : String
+  value : Cell
 }
 
 #derive(Eq)

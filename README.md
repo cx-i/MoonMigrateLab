@@ -1,4 +1,4 @@
-# MoonMigrateLab v0.2
+# MoonMigrateLab v0.3
 
 Offline validator for normalized before/after data snapshots. The program detects accidental changes during a migration or export/import process by comparing records with stable keys, rather than comparing file order, row counts or aggregate totals alone.
 
@@ -14,8 +14,8 @@ From the repository root:
 
 The JSON report contains status, before/after counts, five blocking difference counts by kind, and a deterministic list of differences. Exit codes:
 
-- 0: no blocking differences (identical snapshots by default).
-- 1: valid inputs, blocking differences found.
+- 0: no blocking differences or failed expectations (identical snapshots by default).
+- 1: valid inputs, blocking differences or failed expectations found.
 - 2: malformed, ambiguous, missing or unreadable input.
 
 Test other included scenarios:
@@ -33,13 +33,25 @@ By default all differences fail. If a migration deliberately changes a known val
 
 This example reports two blocking differences and one allowed value change (exit 1). Repeat the option for additional expected value changes, up to 64 unique pairs. A rule never hides an inserted/deleted record or field. The report separately includes allowed_changes, allowed_change_count, and unused_rules in detailed mode. An unused rule is visible but is not itself a failure; remaining unexpected changes still fail. Never use an allowance without verifying the intended transformation independently: the rule permits any value change at that exact pair, not a particular target value.
 
+## Exact target-value policies
+
+When intended target values are known, prefer a sparse policy file of up to 256 exact cells, using the same JSON record shape as the inputs. For example:
+
+    [{"key":"O-101","fields":{"amount_cents":"900"}}]
+
+Run:
+
+    moon run --target native cmd/main -- examples/orders_before.json examples/orders_after.json --expect-values examples/orders_expected.json
+
+All three intended mutations pass. The policy permits only a changed cell whose new value exactly matches the expected string or explicit null. A missing record, missing field, or wrong value fails even if there is no before/after difference. Structural additions/removals still fail. Duplicate or ambiguous policy entries, an empty policy, empty policy records, and overlap with an allow-change rule are rejected. The detailed report lists expectation failures with key, field, and reason (not expected or actual values). Both modes include expectation_count and expectation_failure_count. Difference counts and expectation failures may refer to the same cell: do not add them as a count of unique defects. The policy is an independent target assertion, not a proof that a transformation was performed.
+
 ## Summary reports
 
 Use `--summary-only` to produce a smaller report without record identifiers or field names:
 
     moon run --target native cmd/main -- examples/orders_before.json examples/orders_after.json --summary-only
 
-The exit code is unchanged. The JSON contains the five per-kind blocking counts under difference_counts, the total blocking count, allowed-change and unused-rule counts, and mode=summary. Detailed difference arrays are omitted, not silently cleared. Only use the summary for high-level reporting; keep full reports for diagnosis. Counts themselves can still be sensitive.
+The exit code is unchanged. The JSON contains the five per-kind blocking counts under difference_counts, the total blocking count, allowed-change, unused-rule and expectation counts, and mode=summary. Detailed difference arrays are omitted, not silently cleared. Only use the summary for high-level reporting; keep full reports for diagnosis. Counts themselves can still be sensitive.
 
 ## Input format
 

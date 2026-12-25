@@ -183,3 +183,113 @@ test "summary omits identifiers but preserves counts and result status" {
   assert_eq(counts["added_field"], Json::number(1.0))
   assert_eq(counts["changed_field"], Json::number(0.0))
 }
+
+///|
+test "exact target policy passes only matching changes" {
+  let before = parse_snapshot(
+    (
+      #|[{"key":"a","fields":{"amount":"100","note":"old","unrelated":"x"}}]
+    ),
+  )
+  let after = parse_snapshot(
+    (
+      #|[{"key":"a","fields":{"amount":"90","note":null,"unrelated":"y"}}]
+    ),
+  )
+  let policy = parse_expectations(
+    (
+      #|[{"key":"a","fields":{"note":null,"amount":"90"}}]
+    ),
+  )
+  let comp = compare_snapshots(before, after, [], expected=policy)
+  assert_eq(comp.allowed_changes.length(), 2)
+  assert_eq(comp.differences.length(), 1)
+  assert_eq(comp.expectation_failures.length(), 0)
+  assert_false(comp.passed())
+}
+
+///|
+test "wrong or absent expected values fail even on identical snapshots" {
+  let snapshot = parse_snapshot(
+    (
+      #|[{"key":"a","fields":{"amount":"100","note":null}}]
+    ),
+  )
+  let policy = parse_expectations(
+    (
+      #|[{"key":"a","fields":{"amount":"90","note":"","missing":null}},{"key":"b","fields":{"amount":"0"}}]
+    ),
+  )
+  let comp = compare_snapshots(snapshot, snapshot, [], expected=policy)
+  assert_eq(comp.differences.length(), 0)
+  assert_eq(comp.expectation_failures.length(), 4)
+  assert_false(comp.passed())
+  assert_eq(comp.expectation_failures[0].reason, "value_mismatch")
+  assert_eq(comp.expectation_failures[1].reason, "missing_field")
+  assert_eq(comp.expectation_failures[2].reason, "value_mismatch")
+  assert_eq(comp.expectation_failures[3].reason, "missing_record")
+  let report = comparison_report(1, 1, comp, summary_only=true)
+  guard report is Object(fields) else { fail("Expected report") }
+  assert_eq(fields["expectation_count"], Json::number(4.0))
+  assert_eq(fields["expectation_failure_count"], Json::number(4.0))
+  assert_eq(fields["status"], Json::string("fail"))
+  assert_true(fields.get("expectation_failures") is None)
+}
+
+///|
+test "a matching target cannot hide a newly added field or record" {
+  let before = parse_snapshot(
+    (
+      #|[{"key":"a","fields":{}}]
+    ),
+  )
+  let after = parse_snapshot(
+    (
+      #|[{"key":"a","fields":{"amount":"90"}},{"key":"b","fields":{"amount":"0"}}]
+    ),
+  )
+  let policy = parse_expectations(
+    (
+      #|[{"key":"a","fields":{"amount":"90"}},{"key":"b","fields":{"amount":"0"}}]
+    ),
+  )
+  let comp = compare_snapshots(before, after, [], expected=policy)
+  assert_eq(comp.differences.length(), 2)
+  assert_true(comp.allowed_changes.is_empty())
+  assert_true(comp.expectation_failures.is_empty())
+  assert_false(comp.passed())
+}
+
+///|
+test "empty, ambiguous and overlarge expectation policies are rejected" {
+  for
+    source in [
+      "[]",
+      (
+        #|[{"key":"a","fields":{}}]
+      ),
+      (
+        #|[{"key":"a","fields":{"x":null}},{"key":"a","fields":{"x":"empty"}}]
+      ),
+      (
+        #|[{"key":"a","fields":{"x":"0","x":"1"}}]
+      ),
+      (
+        #|[{"key":"a","fields":{"x":0}}]
+      ),
+    ] {
+    let result = Some(parse_expectations(source)) catch { _ => None }
+    assert_true(result is None)
+  }
+  let fields : Map[String, Json] = Map([])
+  for i in 0..<257 {
+    fields.set(i.to_string(), Json::null())
+  }
+  let source = Json::array([
+    Json::object(
+      Map([("key", Json::string("a")), ("fields", Json::object(fields))]),
+    ),
+  ]).stringify()
+  let result = Some(parse_expectations(source)) catch { _ => None }
+  assert_true(result is None)
+}

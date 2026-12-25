@@ -49,7 +49,9 @@ try {
         '.\MoonMigrateLab.exe .\examples\orders_before.json .\examples\orders_after.json --summary-only',
         '.\MoonMigrateLab.exe .\examples\invalid_duplicate.json .\examples\config_after.json',
         'Exit codes: 0 no blocking differences, 1 blocking differences, 2 invalid input.',
-        'Use --allow-change KEY FIELD after filenames for an exact expected value change.',
+        'Use --expect-values POLICY.json after filenames to assert exact target values.',
+        '.\MoonMigrateLab.exe .\examples\orders_before.json .\examples\orders_after.json --expect-values .\examples\orders_expected.json',
+        'Use --allow-change KEY FIELD only to permit any value change at a specific pair.',
         'Windows x64; package smoke-tested on build machine with minimal PATH. Clean-machine runtime prerequisites not independently verified.'
     )
     [IO.File]::WriteAllLines((Join-Path $stage "RUN.txt"), $instructions)
@@ -76,6 +78,7 @@ try {
         Assert-Packaged $configBefore $configAfter 0 "pass"
         Assert-Packaged $ordersBefore $ordersAfter 1 "fail" -Extra @("--summary-only")
         Assert-Packaged $bad $configAfter 2 "error"
+        Assert-Packaged $ordersBefore $ordersAfter 0 "pass" -Extra @("--expect-values",(Join-Path $smoke "examples/orders_expected.json"))
     }
     finally { Pop-Location; $env:Path = $oldPath }
     git archive --format=zip --output=$sourceZip HEAD

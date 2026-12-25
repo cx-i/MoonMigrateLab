@@ -1,5 +1,5 @@
 ///|
-async fn load_snapshot(path : String) -> Map[String, @lib.Record] {
+async fn load_text(path : String) -> String {
   // Limit memory use for this deliberately small offline tool.
   if @fs.kind(path[:]) != @fs.Regular {
     raise @lib.InvalidSnapshot("Input must be a regular file")
@@ -14,7 +14,12 @@ async fn load_snapshot(path : String) -> Map[String, @lib.Record] {
   let text = @utf8.decode(bytes[:], ignore_bom=true) catch {
     _ => raise @lib.InvalidSnapshot("Input must be valid UTF-8")
   }
-  @lib.parse_snapshot(text)
+  text
+}
+
+///|
+async fn load_snapshot(path : String) -> Map[String, @lib.Record] {
+  @lib.parse_snapshot(load_text(path))
 }
 
 ///|
@@ -44,7 +49,7 @@ async fn main {
   if args.length() == 2 && (args[1] == "--help" || args[1] == "-h") {
     println("MoonMigrateLab: offline migration snapshot comparison")
     println(
-      "Usage: MoonMigrateLab BEFORE.json AFTER.json [--allow-change KEY FIELD]... [--summary-only]",
+      "Usage: MoonMigrateLab BEFORE.json AFTER.json [--allow-change KEY FIELD]... [--expect-values POLICY.json] [--summary-only]",
     )
     println(
       "Exit status: 0 no blocking differences, 1 blocking differences, 2 invalid input",
@@ -58,6 +63,7 @@ async fn main {
   let allowed : Array[@lib.AllowedChange] = []
   let mut index = 3
   let mut summary_only = false
+  let mut policy_path : String? = None
   while index < args.length() {
     if args[index] == "--summary-only" {
       if summary_only {
@@ -68,9 +74,19 @@ async fn main {
       index = index + 1
       continue
     }
+    if args[index] == "--expect-values" {
+      if policy_path is Some(_) || index + 1 >= args.length() {
+        fail_cli("Expected one --expect-values POLICY.json option", 2)
+        return
+      }
+      policy_path = Some(args[index + 1])
+      index = index + 2
+      continue
+    }
     if args[index] != "--allow-change" || index + 2 >= args.length() {
       fail_cli(
-        "Expected --allow-change KEY FIELD or --summary-only after filenames", 2,
+        "Expected --allow-change KEY FIELD, --expect-values POLICY.json or --summary-only after filenames",
+        2,
       )
       return
     }
@@ -102,7 +118,27 @@ async fn main {
       return
     }
   }
-  let comparison = @lib.compare_snapshots(before, after, allowed)
+  let expected : Array[@lib.ExpectedValue] = match policy_path {
+    None => []
+    Some(path) =>
+      @lib.parse_expectations(load_text(path)) catch {
+        e => {
+          fail_cli("Invalid expected-value policy: \{describe_error(e)}", 2)
+          return
+        }
+      }
+  }
+  for rule in expected {
+    for allowance in allowed {
+      if allowance.key == rule.key && allowance.field == rule.field {
+        fail_cli(
+          "An expected-value rule cannot overlap an allow-change rule", 2,
+        )
+        return
+      }
+    }
+  }
+  let comparison = @lib.compare_snapshots(before, after, allowed, expected~)
   let report = @lib.comparison_report(
     before.length(),
     after.length(),
@@ -110,7 +146,7 @@ async fn main {
     summary_only~,
   )
   println(report.stringify(indent=2))
-  if !comparison.differences.is_empty() {
+  if !comparison.passed() {
     @env.exit(1)
   }
 }

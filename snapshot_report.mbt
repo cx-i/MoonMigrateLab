@@ -27,10 +27,60 @@ pub(all) struct AllowedChange {
 }
 
 ///|
+/// Required exact target cell, independent of whether the old value changed.
+#derive(Eq)
+pub(all) struct ExpectedValue {
+  key : String
+  field : String
+  value : Cell
+}
+
+///|
+pub(all) struct ExpectationFailure {
+  key : String
+  field : String
+  reason : String
+}
+
+///|
+/// Convert a sparse snapshot to ordered, nonempty expectation rules.
+pub fn parse_expectations(source : String) -> Array[ExpectedValue] raise {
+  let records = parse_snapshot(source)
+  let rules : Array[ExpectedValue] = []
+  let keys = records.keys().to_array()
+  keys.sort_by((a, b) => a.lexical_compare(b))
+  for key in keys {
+    let fields = records[key].fields
+    guard !fields.is_empty() else {
+      raise InvalidSnapshot("Expected-value record must contain a field")
+    }
+    let names = fields.keys().to_array()
+    names.sort_by((a, b) => a.lexical_compare(b))
+    for field in names {
+      guard rules.length() < 256 else {
+        raise InvalidSnapshot("Maximum 256 expected-value rules")
+      }
+      rules.push({ key, field, value: fields[field], })
+    }
+  }
+  guard !rules.is_empty() else {
+    raise InvalidSnapshot("Expected-value policy must contain a rule")
+  }
+  rules
+}
+
+///|
 pub(all) struct Comparison {
   differences : Array[Difference]
   allowed_changes : Array[Difference]
   unused_rules : Array[AllowedChange]
+  expectation_count : Int32
+  expectation_failures : Array[ExpectationFailure]
+}
+
+///|
+pub fn Comparison::passed(self : Comparison) -> Bool {
+  self.differences.is_empty() && self.expectation_failures.is_empty()
 }
 
 ///|
@@ -40,10 +90,43 @@ pub fn compare_snapshots(
   before : Map[String, Record],
   after : Map[String, Record],
   allowed : Array[AllowedChange],
+  expected~ : Array[ExpectedValue] = [],
 ) -> Comparison {
   let differences : Array[Difference] = []
   let allowed_changes : Array[Difference] = []
   let used = Array::make(allowed.length(), false)
+  let expectation_failures : Array[ExpectationFailure] = []
+  let satisfied : Map[String, Map[String, Cell]] = Map([])
+  for rule in expected {
+    let reason = match after.get(rule.key) {
+      None => Some("missing_record")
+      Some(record) =>
+        match record.fields.get(rule.field) {
+          None => Some("missing_field")
+          Some(value) =>
+            if value == rule.value {
+              None
+            } else {
+              Some("value_mismatch")
+            }
+        }
+    }
+    match reason {
+      Some(reason) =>
+        expectation_failures.push({ key: rule.key, field: rule.field, reason, })
+      None => {
+        let fields = match satisfied.get(rule.key) {
+          Some(fields) => fields
+          None => {
+            let fields : Map[String, Cell] = Map([])
+            satisfied.set(rule.key, fields)
+            fields
+          }
+        }
+        fields.set(rule.field, rule.value)
+      }
+    }
+  }
   for diff in diff_snapshots(before, after) {
     let mut matched = false
     if diff is ChangedField(key, field) {
@@ -52,6 +135,11 @@ pub fn compare_snapshots(
           used[i] = true
           matched = true
         }
+      }
+    }
+    if diff is ChangedField(key, field) {
+      if satisfied.get(key) is Some(fields) && fields.get(field) is Some(_) {
+        matched = true
       }
     }
     if matched {
@@ -66,7 +154,13 @@ pub fn compare_snapshots(
       unused_rules.push(rule)
     }
   }
-  { differences, allowed_changes, unused_rules, }
+  {
+    differences,
+    allowed_changes,
+    unused_rules,
+    expectation_count: expected.length(),
+    expectation_failures,
+  }
 }
 
 ///|
@@ -113,14 +207,19 @@ pub fn comparison_report(
 ) -> Json {
   let differences = comparison.differences
   let result : Map[String, Json] = Map([
-    (
-      "status",
-      Json::string(if differences.is_empty() { "pass" } else { "fail" }),
-    ),
+    ("status", Json::string(if comparison.passed() { "pass" } else { "fail" })),
     ("before_records", Json::number(before_count.to_double())),
     ("after_records", Json::number(after_count.to_double())),
     ("difference_count", Json::number(differences.length().to_double())),
     ("difference_counts", count_by_kind(differences)),
+    (
+      "expectation_count",
+      Json::number(comparison.expectation_count.to_double()),
+    ),
+    (
+      "expectation_failure_count",
+      Json::number(comparison.expectation_failures.length().to_double()),
+    ),
     (
       "allowed_change_count",
       Json::number(comparison.allowed_changes.length().to_double()),
@@ -134,6 +233,20 @@ pub fn comparison_report(
     result.set("mode", Json::string("summary"))
   } else {
     result.set("differences", Json::array(differences.map(difference_json)))
+    result.set(
+      "expectation_failures",
+      Json::array(
+        comparison.expectation_failures.map(failure => {
+          Json::object(
+            Map([
+              ("key", Json::string(failure.key)),
+              ("field", Json::string(failure.field)),
+              ("reason", Json::string(failure.reason)),
+            ]),
+          )
+        }),
+      ),
+    )
     result.set(
       "allowed_changes",
       Json::array(comparison.allowed_changes.map(difference_json)),

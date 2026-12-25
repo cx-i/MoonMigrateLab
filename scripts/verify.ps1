@@ -72,7 +72,30 @@ try {
     Write-Output "PASS summary preserves failures and counts without identifiers"
     Assert-Case "summary equal snapshots" "examples/config_before.json" "examples/config_after.json" 0 "pass" 0 -Extra @("--summary-only")
     Assert-Case "duplicate summary flag rejected" "examples/config_before.json" "examples/config_after.json" 2 "error" -Extra @("--summary-only","--summary-only")
-    Write-Output "All 17 CLI integration cases passed."
+    Assert-Case "all exact targets satisfied" "examples/orders_before.json" "examples/orders_after.json" 0 "pass" 0 -Extra @("--expect-values","examples/orders_expected.json") -AllowedCount 3
+    Assert-Case "satisfied null and unchanged target" "examples/config_before.json" "examples/config_after.json" 0 "pass" 0 -Extra @("--expect-values","examples/config_expected.json") -AllowedCount 0
+    $wrongPolicy = Join-Path $tmp "wrong-target.json"
+    [IO.File]::WriteAllText($wrongPolicy, '[{"key":"O-101","fields":{"amount_cents":"12345"}}]')
+    Assert-Case "wrong target on changed cell" "examples/orders_before.json" "examples/orders_after.json" 1 "fail" 3 -Extra @("--expect-values",$wrongPolicy) -AllowedCount 0
+    $detailLines = & $exe "examples/orders_after.json" "examples/orders_after.json" "--expect-values" $wrongPolicy
+    $detailExit = $LASTEXITCODE
+    $detail = ($detailLines -join [Environment]::NewLine) | ConvertFrom-Json
+    if ($detailExit -ne 1 -or $detail.status -ne "fail" -or $detail.difference_count -ne 0 -or $detail.expectation_failure_count -ne 1 -or $detail.expectation_failures[0].reason -ne "value_mismatch" -or ($detailLines -join "") -match '12345') {
+        throw "Wrong target on unchanged cell did not fail privately"
+    }
+    Write-Output "PASS exact target fails even when snapshots are equal"
+    $summaryLines = & $exe "examples/orders_after.json" "examples/orders_after.json" "--summary-only" "--expect-values" $wrongPolicy
+    $summaryExit = $LASTEXITCODE
+    $summary = ($summaryLines -join [Environment]::NewLine) | ConvertFrom-Json
+    if ($summaryExit -ne 1 -or $summary.expectation_count -ne 1 -or $summary.expectation_failure_count -ne 1 -or $summary.PSObject.Properties.Name -contains "expectation_failures" -or ($summaryLines -join "") -match 'O-101|amount_cents|12345') {
+        throw "Summary leaks expectation details or misses failure"
+    }
+    Write-Output "PASS expectation summary preserves failure and omits details"
+    Assert-Case "overlapping allowance rejected" "examples/orders_before.json" "examples/orders_after.json" 2 "error" -Extra @("--expect-values","examples/orders_expected.json","--allow-change","O-101","amount_cents")
+    Assert-Case "duplicate policy option rejected" "examples/orders_before.json" "examples/orders_after.json" 2 "error" -Extra @("--expect-values","examples/orders_expected.json","--expect-values","examples/orders_expected.json")
+    Assert-Case "malformed policy rejected" "examples/orders_before.json" "examples/orders_after.json" 2 "error" -Extra @("--expect-values",$badJson)
+    Assert-Case "missing policy rejected" "examples/orders_before.json" "examples/orders_after.json" 2 "error" -Extra @("--expect-values","examples/no_such_file.json")
+    Write-Output "All 26 CLI integration cases passed."
 }
 finally {
     Pop-Location
