@@ -8,9 +8,15 @@ try {
     $root = (Get-Location).Path
     $sha = (git rev-parse HEAD).Trim()
     if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-f]{40}$') { throw "Cannot identify revision" }
-    $trackedChanges = @(git status --porcelain --untracked-files=no)
-    if ($LASTEXITCODE -ne 0) { throw "Cannot verify tracked workspace" }
-    if ($trackedChanges.Count -gt 0) { throw ("Commit tracked source changes before packaging: " + ($trackedChanges -join "; ")) }
+    # Formatting can touch Windows files without changing normalized Git content.
+    # Verify actual tracked content (including the index), not stat-only status.
+    git diff --quiet HEAD --
+    if ($LASTEXITCODE -ne 0) { throw "Tracked working content differs from source revision" }
+    git diff --cached --quiet HEAD --
+    if ($LASTEXITCODE -ne 0) { throw "Staged content differs from source revision" }
+    $untrackedBuildFiles = @(git ls-files --others --exclude-standard | Where-Object { $_ -match '\.(mbt|mbti)$|(^|/)moon\.(mod|pkg)(\.json)?$' })
+    if ($LASTEXITCODE -ne 0) { throw "Cannot verify untracked build inputs" }
+    if ($untrackedBuildFiles.Count -gt 0) { throw "Untracked MoonBit build inputs are present" }
     $mod = [IO.File]::ReadAllText((Join-Path $root "moon.mod"))
     $version = [regex]::Match($mod, '(?m)^version\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"').Groups[1].Value
     if (-not $version) { throw "Cannot identify version" }
