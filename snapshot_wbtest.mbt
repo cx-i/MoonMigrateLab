@@ -99,3 +99,54 @@ test "empty snapshot is handled explicitly" {
   let after = parse_snapshot("[]")
   assert_eq(diff_snapshots(before, after).length(), 0)
 }
+
+///|
+test "allowed changes are exact, auditable, and do not hide structural changes" {
+  let before = parse_snapshot(
+    (
+      #|[{"key":"a","fields":{"status":"old","note":"old","removed":"yes"}},{"key":"b","fields":{"status":"old"}},{"key":"gone","fields":{}}]
+    ),
+  )
+  let after = parse_snapshot(
+    (
+      #|[{"key":"a","fields":{"status":"new","note":"new","added":"yes"}},{"key":"b","fields":{"status":"new"}},{"key":"fresh","fields":{}}]
+    ),
+  )
+  let rules : Array[AllowedChange] = [
+    { key: "a", field: "status", },
+    { key: "a", field: "removed", },
+    { key: "a", field: "added", },
+    { key: "gone", field: "status", },
+  ]
+  let comparison = compare_snapshots(before, after, rules)
+  assert_eq(comparison.differences.length(), 6)
+  assert_eq(comparison.allowed_changes.length(), 1)
+  assert_true(comparison.allowed_changes[0] == ChangedField("a", "status"))
+  assert_eq(comparison.unused_rules.length(), 3)
+  assert_true(comparison.unused_rules[0] == rules[1])
+  assert_true(comparison.differences.contains(ChangedField("b", "status")))
+}
+
+///|
+test "all intended value changes may pass without concealing them in the report" {
+  let before = parse_snapshot(
+    (
+      #|[{"key":"a","fields":{"status":"old"}}]
+    ),
+  )
+  let after = parse_snapshot(
+    (
+      #|[{"key":"a","fields":{"status":"new"}}]
+    ),
+  )
+  let comparison = compare_snapshots(before, after, [
+    { key: "a", field: "status", },
+  ])
+  assert_true(comparison.differences.is_empty())
+  assert_eq(comparison.allowed_changes.length(), 1)
+  let report = comparison_report(1, 1, comparison)
+  assert_true(
+    report is Object(fields) &&
+    fields.get("status") == Some(Json::string("pass")),
+  )
+}

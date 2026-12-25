@@ -44,16 +44,39 @@ async fn main {
   if args.length() == 2 && (args[1] == "--help" || args[1] == "-h") {
     println("MoonMigrateLab: offline migration snapshot comparison")
     println(
-      "Usage: moon run --target native cmd/main -- BEFORE.json AFTER.json",
+      "Usage: MoonMigrateLab BEFORE.json AFTER.json [--allow-change KEY FIELD]...",
     )
     println(
-      "Exit status: 0 identical, 1 different, 2 invalid or unreadable input",
+      "Exit status: 0 no blocking differences, 1 blocking differences, 2 invalid input",
     )
     return
   }
-  if args.length() != 3 {
+  if args.length() < 3 {
     fail_cli("Expected two snapshot filenames; use --help", 2)
     return
+  }
+  let allowed : Array[@lib.AllowedChange] = []
+  let mut index = 3
+  while index < args.length() {
+    if args[index] != "--allow-change" || index + 2 >= args.length() {
+      fail_cli("Expected --allow-change KEY FIELD after input filenames", 2)
+      return
+    }
+    let key = args[index + 1]
+    let field = args[index + 2]
+    if key.is_empty() || field.is_empty() || allowed.length() >= 64 {
+      fail_cli("Each rule needs a nonempty key and field; maximum 64 rules", 2)
+      return
+    }
+    let rule : @lib.AllowedChange = { key, field, }
+    for existing in allowed {
+      if existing == rule {
+        fail_cli("Duplicate allowed-change rule", 2)
+        return
+      }
+    }
+    allowed.push(rule)
+    index = index + 3
   }
   let before = load_snapshot(args[1]) catch {
     e => {
@@ -67,10 +90,14 @@ async fn main {
       return
     }
   }
-  let report = @lib.snapshot_report(before, after)
+  let comparison = @lib.compare_snapshots(before, after, allowed)
+  let report = @lib.comparison_report(
+    before.length(),
+    after.length(),
+    comparison,
+  )
   println(report.stringify(indent=2))
-  let differences = @lib.diff_snapshots(before, after)
-  if !differences.is_empty() {
+  if !comparison.differences.is_empty() {
     @env.exit(1)
   }
 }

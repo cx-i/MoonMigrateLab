@@ -17,8 +17,8 @@ try {
     $exe = Join-Path (Get-Location).Path "_build/native/debug/build/cmd/main/main.exe"
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Windows native executable is missing" }
 
-    function Assert-Case([string]$Name, [string]$Before, [string]$After, [int]$Exit, [string]$Status, [int]$Count = -1) {
-        $lines = & $exe $Before $After
+    function Assert-Case([string]$Name, [string]$Before, [string]$After, [int]$Exit, [string]$Status, [int]$Count = -1, [string[]]$Extra = @(), [int]$AllowedCount = -1, [int]$UnusedCount = -1) {
+        $lines = & $exe $Before $After @Extra
         $actual = $LASTEXITCODE
         $report = ($lines -join [Environment]::NewLine) | ConvertFrom-Json
         if ($actual -ne $Exit -or $report.status -ne $Status) {
@@ -26,6 +26,12 @@ try {
         }
         if ($Count -ge 0 -and $report.difference_count -ne $Count) {
             throw "$Name expected $Count differences, got $($report.difference_count)"
+        }
+        if ($AllowedCount -ge 0 -and $report.allowed_change_count -ne $AllowedCount) {
+            throw "$Name expected $AllowedCount allowed changes, got $($report.allowed_change_count)"
+        }
+        if ($UnusedCount -ge 0 -and @($report.unused_rules).Count -ne $UnusedCount) {
+            throw "$Name expected $UnusedCount unused rules"
         }
         Write-Output "PASS $Name (exit=$actual, status=$Status)"
     }
@@ -48,7 +54,13 @@ try {
     Assert-Case "UTF-8 BOM accepted" "examples/config_before.json" $bomFile 0 "pass" 0
     Assert-Case "invalid UTF-8 rejected" "examples/config_before.json" $badFile 2 "error"
     Assert-Case "duplicate JSON field rejected" "examples/config_before.json" $badJson 2 "error"
-    Write-Output "All 8 CLI integration cases passed."
+    Assert-Case "partial allowance preserves other mutations" "examples/orders_before.json" "examples/orders_after.json" 1 "fail" 2 -Extra @("--allow-change","O-101","amount_cents") -AllowedCount 1 -UnusedCount 0
+    Assert-Case "three exact value changes allowed" "examples/orders_before.json" "examples/orders_after.json" 0 "pass" 0 -Extra @("--allow-change","O-101","amount_cents","--allow-change","O-102","amount_cents","--allow-change","O-102","customer") -AllowedCount 3 -UnusedCount 0
+    Assert-Case "unused allowance is visible" "examples/orders_before.json" "examples/orders_after.json" 1 "fail" 3 -Extra @("--allow-change","nobody","amount_cents") -AllowedCount 0 -UnusedCount 1
+    Assert-Case "allowance cannot hide record replacement" "examples/inventory_before.json" "examples/inventory_after.json" 1 "fail" 2 -Extra @("--allow-change","unknown","quantity") -AllowedCount 0 -UnusedCount 1
+    Assert-Case "duplicate allowance rejected" "examples/orders_before.json" "examples/orders_after.json" 2 "error" -Extra @("--allow-change","O-101","amount_cents","--allow-change","O-101","amount_cents")
+    Assert-Case "incomplete allowance rejected" "examples/orders_before.json" "examples/orders_after.json" 2 "error" -Extra @("--allow-change","O-101")
+    Write-Output "All 14 CLI integration cases passed."
 }
 finally {
     Pop-Location

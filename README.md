@@ -1,8 +1,8 @@
-# MoonMigrateLab v0.1
+# MoonMigrateLab v0.2
 
 Offline validator for normalized before/after data snapshots. The program detects accidental changes during a migration or export/import process by comparing records with stable keys, rather than comparing file order, row counts or aggregate totals alone.
 
-The current version compares **exported JSON snapshots**. It does not execute SQL or open SQLite databases. SQL migration execution, database schema validation, and an HTML report are explicitly outside v0.1.
+The current version compares **exported JSON snapshots**. It does not execute SQL or open SQLite databases. SQL migration execution, database schema validation, and an HTML report are explicitly outside this release.
 
 ## Quick start (Windows)
 
@@ -14,8 +14,8 @@ From the repository root:
 
 The JSON report contains status, before/after counts, and a sorted list of differences. Exit codes:
 
-- 0: identical snapshots.
-- 1: valid inputs, differences found.
+- 0: no blocking differences (identical snapshots by default).
+- 1: valid inputs, blocking differences found.
 - 2: malformed, ambiguous, missing or unreadable input.
 
 Test other included scenarios:
@@ -24,6 +24,14 @@ Test other included scenarios:
     moon run --target native cmd/main -- examples/inventory_before.json examples/inventory_after.json
 
 Expect 3 and 2 differences respectively and exit code 1. The configuration example compares differently ordered snapshots and should pass.
+
+## Expected changes (optional)
+
+By default all differences fail. If a migration deliberately changes a known value, allow that exact record key and field, not every field with the same name:
+
+    moon run --target native cmd/main -- examples/orders_before.json examples/orders_after.json --allow-change O-101 amount_cents
+
+This example reports two blocking differences and one allowed value change (exit 1). Repeat the option for additional expected value changes, up to 64 unique pairs. A rule never hides an inserted/deleted record or field. The report separately includes allowed_changes, allowed_change_count, and unused_rules whenever rules are supplied. An unused rule is visible but is not itself a failure; remaining unexpected changes still fail. Never use an allowance without verifying the intended transformation independently: the rule permits any value change at that exact pair, not a particular target value.
 
 ## Input format
 
