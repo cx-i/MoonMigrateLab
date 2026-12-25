@@ -37,7 +37,7 @@ try {
     $binary = Join-Path $root "_build/native/release/build/cmd/main/main.exe"
     if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Release executable missing" }
     Copy-Item -LiteralPath $binary -Destination (Join-Path $stage "MoonMigrateLab.exe")
-    foreach ($file in @("README.md","LICENSE")) { Copy-Item -LiteralPath (Join-Path $root $file) -Destination $stage }
+    foreach ($file in @("README.md","README.zh-CN.md","CHANGELOG.md","LICENSE")) { Copy-Item -LiteralPath (Join-Path $root $file) -Destination $stage }
     $fixtures = @(git ls-files examples)
     if ($LASTEXITCODE -ne 0 -or $fixtures.Count -eq 0) { throw "No tracked examples" }
     foreach ($file in $fixtures) {
@@ -59,7 +59,8 @@ try {
     [IO.File]::WriteAllLines((Join-Path $stage "BUILD.txt"), @("Source revision: $sha", "Version: $version", $versionOutput))
     $instructions = @(
         'QUICK DEMO: Double-click Run-Demo.cmd (requires installed Python 3.11+ with SQLite 3.37+).',
-        'It verifies both success and deliberate failure and opens the report index. No Windows policy changes.',
+        'It verifies all three Native CLI scenarios (4 cases) and both SQLite demos, then opens the index. No Windows policy changes.',
+        'See README.zh-CN.md for the Chinese user and architecture guide; CHANGELOG.md for version history.',
         'If Python is on PATH, alternatively run: python -I -B .\demo_sqlite.py',
         'For the standalone native CLI, open PowerShell in the extracted folder.',
         '.\MoonMigrateLab.exe .\examples\config_before.json .\examples\config_after.json',
@@ -132,11 +133,13 @@ try {
             $demoLines = & (Join-Path $smoke "Run-Demo.cmd") --no-open
             $demoCode = $LASTEXITCODE
             $demoResult = ($demoLines -join [Environment]::NewLine) | ConvertFrom-Json
-            if ($demoCode -ne 0 -or $demoResult.status -ne "pass" -or $demoResult.success_paths -ne 2 -or $demoResult.failure_paths -ne 1) { throw "Packaged one-click demo failed" }
+            if ($demoCode -ne 0 -or $demoResult.status -ne "pass" -or $demoResult.success_paths -ne 2 -or $demoResult.failure_paths -ne 1 -or $demoResult.snapshot_cases -ne 4 -or $demoResult.scenario_count -ne 3) { throw "Packaged one-click demo failed" }
             $demoIndex = (Resolve-Path -LiteralPath $demoResult.index).Path
             $demoRoot = Split-Path -Parent $demoIndex
             if (-not $demoRoot.StartsWith($smoke + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw "Demo path outside smoke workspace" }
-            Copy-Item -LiteralPath (Join-Path $smoke "BUILD.txt") -Destination $demoRoot
+            foreach ($reviewFile in @("BUILD.txt","README.zh-CN.md","CHANGELOG.md")) {
+                Copy-Item -LiteralPath (Join-Path $smoke $reviewFile) -Destination $demoRoot
+            }
             Compress-Archive -Path (Join-Path $demoRoot "*") -DestinationPath $demoZip
             Write-Output "PASS packaged one-click demo and independent offline report archive"
         } finally { $env:MOONMIGRATELAB_PYTHON = $oldDemoPython }

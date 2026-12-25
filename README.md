@@ -1,4 +1,6 @@
-# MoonMigrateLab v0.4.1
+# MoonMigrateLab v0.4.2
+
+[简体中文使用指南](README.zh-CN.md) · [Changelog](CHANGELOG.md)
 
 Offline validator for normalized before/after data snapshots. The program detects accidental changes during a migration or export/import process by comparing records with stable keys, rather than comparing file order, row counts or aggregate totals alone.
 
@@ -6,11 +8,11 @@ The MoonBit core compares **exported JSON snapshots** and imports CSV. The optio
 
 ## Reviewer quick demo
 
-From the extracted Windows x64 package, double-click Run-Demo.cmd to run both shipped synthetic SQLite scenarios and open the verified demo index in the default browser. The launcher looks for an installed Python 3.11+ with SQLite 3.37+ and does not change PATH or PowerShell execution policy. Alternatively, from the package folder:
+From the extracted Windows x64 package, double-click Run-Demo.cmd to run four Native CLI checks covering three synthetic business scenarios and both SQLite scenarios, then open the verified demo index in the default browser. The launcher looks for an installed Python 3.11+ with SQLite 3.37+ and does not change PATH or PowerShell execution policy. Alternatively, from the package folder:
 
     python -I -B .\demo_sqlite.py
 
-The command succeeds only when the normal migration and rollback both pass and the deliberately corrupted migration is rejected with the exact expected customer-field difference, while the independent second path remains green. It creates a new directory each run and prints the index.html location. The generated index links to both JSON and self-contained bilingual HTML reports. A separate demo ZIP from CI contains already-generated reports (no Python required to view); extract it and open index.html. BUILD.txt identifies the tested revision. These are synthetic-data results, not proof of a production migration.
+The command succeeds only when every Native CLI case identifies its expected result (order customer mutation, equal-total inventory replacement, configuration reorder and missing threshold), and the SQLite normal migration/rollback pass while the deliberate corruption is rejected without affecting the independent second path. It creates a new directory each run and prints the index.html location. The generated index links to the Native CLI case dashboard, both SQLite path reports and their machine-readable JSON. The [Chinese guide](README.zh-CN.md) documents commands, architecture, expected results, limitations and packaging. A separate demo ZIP from CI contains already-generated reports (no Python required to view); extract it and open index.html. BUILD.txt identifies the tested revision. These are synthetic-data results, not proof of a production migration.
 
 From source, build the Native CLI first:
 

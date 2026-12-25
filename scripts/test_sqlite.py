@@ -233,12 +233,25 @@ def main():
         check(result.returncode == 0, "one-command demo failed")
         demo_summary = json.loads(result.stdout)
         check(demo_summary["status"] == "pass" and demo_summary["success_paths"] == 2
-              and demo_summary["failure_paths"] == 1, "demo summary incorrect")
+              and demo_summary["failure_paths"] == 1 and demo_summary["snapshot_cases"] == 4
+              and demo_summary["scenario_count"] == 3, "demo summary incorrect")
         index_file = demo_out / "index.html"
         index = AuditPage(index_file.read_text(encoding="utf-8"))
-        expected = {"success/report.html", "success/report.json", "failure/report.html", "failure/report.json"}
+        expected = {"success/report.html", "success/report.json", "failure/report.html", "failure/report.json",
+                    "snapshot-cases/index.html#orders", "snapshot-cases/index.html#inventory", "snapshot-cases/index.html#config-reorder"}
         check(set(index.links) == expected and index.scripts == 0, "demo links incorrect")
-        check(all((demo_out / link).is_file() for link in index.links), "demo report link missing")
+        check(all((demo_out / link.split("#",1)[0]).is_file() for link in index.links), "demo report link missing")
+        native = demo_out / "snapshot-cases"
+        case_index = AuditPage((native / "index.html").read_text(encoding="utf-8"))
+        case_index.check_navigation()
+        check(all((native / link.split("#",1)[0]).is_file() for link in case_index.links if not link.startswith("#")), "native case link missing")
+        check({"orders","inventory","config-reorder","config-missing"} <= case_index.ids, "scenario anchors missing")
+        case_summary=json.loads((native / "cases.json").read_text(encoding="utf-8"))
+        check(case_summary["status"] == "pass" and case_summary["scenario_count"] == 3 and case_summary["case_count"] == 4, "native scenario summary incorrect")
+        statuses={entry["id"]:(entry["actual_status"],entry["actual_differences"]) for entry in case_summary["cases"]}
+        check(statuses=={"orders":("fail",1),"inventory":("fail",2),"config-reorder":("pass",0),"config-missing":("fail",1)}, "native cases statuses incorrect")
+        check(case_summary["inventory_totals"]=={"before":47,"after":47}, "inventory totals incorrect")
+        check(case_summary["order_totals_cents"]=={"before":3000,"after":3000}, "order totals incorrect")
         old_index = index_file.read_bytes()
         total += 1
         print("PASS SQLite verified demo index with offline links")
