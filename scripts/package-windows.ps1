@@ -1,0 +1,83 @@
+param([string]$Moon = "moon")
+$ErrorActionPreference = "Stop"
+$oldLog = $env:RUST_LOG
+$oldPath = $env:Path
+$env:RUST_LOG = "warn"
+Push-Location (Split-Path -Parent $PSScriptRoot)
+try {
+    $root = (Get-Location).Path
+    $sha = (git rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-f]{40}$') { throw "Cannot identify revision" }
+    if (git status --porcelain --untracked-files=no) { throw "Commit tracked source changes before packaging" }
+    $mod = [IO.File]::ReadAllText((Join-Path $root "moon.mod"))
+    $version = [regex]::Match($mod, '(?m)^version\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"').Groups[1].Value
+    if (-not $version) { throw "Cannot identify version" }
+    $name = "MoonMigrateLab-v$version-windows-x64-$($sha.Substring(0,7))"
+    $dist = Join-Path $root "_build/dist"
+    $zip = Join-Path $dist "$name.zip"
+    $sourceZip = Join-Path $dist "MoonMigrateLab-v$version-source-$($sha.Substring(0,7)).zip"
+    if ((Test-Path -LiteralPath $zip) -or (Test-Path -LiteralPath $sourceZip)) { throw "Package for this revision already exists" }
+    New-Item -ItemType Directory -Force -Path $dist | Out-Null
+    $stage = Join-Path $dist ("stage-" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Path (Join-Path $stage "examples") -Force | Out-Null
+    & $Moon build --target native --release cmd/main
+    if ($LASTEXITCODE -ne 0) { throw "Release build failed" }
+    $binary = Join-Path $root "_build/native/release/build/cmd/main/main.exe"
+    if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Release executable missing" }
+    Copy-Item -LiteralPath $binary -Destination (Join-Path $stage "MoonMigrateLab.exe")
+    foreach ($file in @("README.md","LICENSE")) { Copy-Item -LiteralPath (Join-Path $root $file) -Destination $stage }
+    $fixtures = @(git ls-files examples)
+    if ($LASTEXITCODE -ne 0 -or $fixtures.Count -eq 0) { throw "No tracked examples" }
+    foreach ($file in $fixtures) {
+        if ($file -notmatch '^examples/[a-zA-Z0-9_-]+\.json$') { throw "Unexpected example path" }
+        Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $stage "examples")
+    }
+    $versionOutput = (& $Moon version --all) -join [Environment]::NewLine
+    if ($LASTEXITCODE -ne 0) { throw "Cannot read compiler version" }
+    [IO.File]::WriteAllLines((Join-Path $stage "BUILD.txt"), @("Source revision: $sha", "Version: $version", $versionOutput))
+    $instructions = @(
+        'Open PowerShell in the extracted folder.',
+        '.\MoonMigrateLab.exe .\examples\config_before.json .\examples\config_after.json',
+        '.\MoonMigrateLab.exe .\examples\orders_before.json .\examples\orders_after.json --summary-only',
+        '.\MoonMigrateLab.exe .\examples\invalid_duplicate.json .\examples\config_after.json',
+        'Exit codes: 0 no blocking differences, 1 blocking differences, 2 invalid input.',
+        'Use --allow-change KEY FIELD after filenames for an exact expected value change.',
+        'Windows x64; package smoke-tested on build machine with minimal PATH. Clean-machine runtime prerequisites not independently verified.'
+    )
+    [IO.File]::WriteAllLines((Join-Path $stage "RUN.txt"), $instructions)
+    Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip
+    $unicode = ([string][char]0x4E2D) + ([char]0x6587)
+    $smoke = Join-Path $dist ("release smoke " + $unicode + " " + [guid]::NewGuid().ToString("N"))
+    Expand-Archive -LiteralPath $zip -DestinationPath $smoke
+    $exe = Join-Path $smoke "MoonMigrateLab.exe"
+    $configBefore = Join-Path $smoke "examples/config_before.json"
+    $configAfter = Join-Path $smoke "examples/config_after.json"
+    $ordersBefore = Join-Path $smoke "examples/orders_before.json"
+    $ordersAfter = Join-Path $smoke "examples/orders_after.json"
+    $bad = Join-Path $smoke "examples/invalid_duplicate.json"
+    $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+    Push-Location $smoke
+    try {
+        function Assert-Packaged([string]$Before,[string]$After,[int]$Exit,[string]$Status,[string[]]$Extra=@()) {
+            $lines = & $exe $Before $After @Extra
+            $actual = $LASTEXITCODE
+            $report = ($lines -join [Environment]::NewLine) | ConvertFrom-Json
+            if ($actual -ne $Exit -or $report.status -ne $Status) { throw "Packaged CLI expected $Exit/$Status; got $actual/$($report.status)" }
+            Write-Output "PASS packaged CLI exit=$actual status=$Status"
+        }
+        Assert-Packaged $configBefore $configAfter 0 "pass"
+        Assert-Packaged $ordersBefore $ordersAfter 1 "fail" -Extra @("--summary-only")
+        Assert-Packaged $bad $configAfter 2 "error"
+    }
+    finally { Pop-Location; $env:Path = $oldPath }
+    git archive --format=zip --output=$sourceZip HEAD
+    if ($LASTEXITCODE -ne 0) { throw "Source archive failed" }
+    Get-FileHash -LiteralPath $zip,$sourceZip -Algorithm SHA256 | Format-Table -AutoSize
+    Write-Output "Verified packages: $zip; $sourceZip"
+}
+finally {
+    $env:Path = $oldPath
+    $env:RUST_LOG = $oldLog
+    Pop-Location
+}
+exit 0

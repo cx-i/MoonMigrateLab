@@ -67,6 +67,16 @@ If exporting from SQLite or another database, select the same stable key and nam
 
 The Windows verification script builds the actual CLI, checks both targets without warnings, and exercises pass, data mutation, record replacement, invalid input, missing input, UTF-8 BOM and invalid encoding scenarios. All fixtures use synthetic data. No external MoonBit package is required.
 
+## Windows package
+
+After a successful GitHub Actions run, the Artifacts section contains the Windows x64 ZIP and source ZIP for that exact revision (GitHub login may be required; artifacts expire). Extract the Windows ZIP and run the examples in RUN.txt. BUILD.txt records the revision and toolchain.
+
+To build and smoke-test both packages locally from a clean tracked checkout:
+
+    pwsh -File .\scripts\package-windows.ps1
+
+The script tests the extracted executable using absolute paths containing Chinese characters and spaces, and checks exit codes 0, 1, and 2 with a minimal process PATH. This is a build-machine smoke test, not an independent clean-Windows qualification. The package contains only the executable, tracked synthetic JSON examples, license, and usage/build information.
+
 ## License
 
 Apache-2.0. MoonBit standard library packages are used for parsing, file I/O and runtime.

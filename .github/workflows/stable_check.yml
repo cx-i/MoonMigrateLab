@@ -20,3 +20,13 @@ jobs:
       - name: Native and Wasm tests plus CLI integration
         shell: pwsh
         run: .\scripts\verify.ps1
+      - name: Build and smoke-test Windows package
+        shell: pwsh
+        run: .\scripts\package-windows.ps1
+      - name: Upload verified packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: MoonMigrateLab-windows-and-source
+          path: _build/dist/MoonMigrateLab-v*.zip
+          if-no-files-found: error
+          retention-days: 14
