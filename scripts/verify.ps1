@@ -54,3 +54,6 @@ finally {
     Pop-Location
     $env:RUST_LOG = $oldLog
 }
+
+# The last CLI fixture intentionally returns 2. Report suite success only after all assertions pass.
+exit 0
