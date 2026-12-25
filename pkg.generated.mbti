@@ -14,6 +14,8 @@ pub fn compare_snapshots(Map[String, Record], Map[String, Record], Array[Allowed
 
 pub fn comparison_report(Int32, Int32, Comparison, summary_only? : Bool, min_records? : Int32) -> @json.Json
 
+pub fn csv_snapshot(String, String) -> @json.Json raise
+
 pub fn diff_snapshots(Map[String, Record], Map[String, Record]) -> Array[Difference]
 
 pub fn difference_json(Difference) -> @json.Json

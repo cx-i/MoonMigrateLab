@@ -91,6 +91,26 @@ async fn validate_cli(args : Array[String]) -> Unit {
 }
 
 ///|
+async fn import_csv_cli(args : Array[String]) -> Unit {
+  if args.length() != 4 {
+    fail_cli("Expected --import-csv FILE.csv KEY_COLUMN", 2)
+    return
+  }
+  let snapshot = @lib.csv_snapshot(load_text(args[2]), args[3]) catch {
+    e => {
+      fail_cli("Invalid CSV: \{describe_error(e)}", 2)
+      return
+    }
+  }
+  let output = snapshot.stringify()
+  if @utf8.encode(output[:]).length() > 8388608 {
+    fail_cli("Converted snapshot exceeds 8 MiB limit", 2)
+    return
+  }
+  println(output)
+}
+
+///|
 async fn main {
   let args = @env.args()
   if args.length() == 2 && (args[1] == "--help" || args[1] == "-h") {
@@ -99,7 +119,12 @@ async fn main {
       "Usage: MoonMigrateLab BEFORE.json AFTER.json [--allow-change KEY FIELD]... [--expect-values POLICY.json] [--min-records N] [--summary-only]",
     )
     println("       MoonMigrateLab --validate FILE.json [--min-records N]")
+    println("       MoonMigrateLab --import-csv FILE.csv KEY_COLUMN")
     println("Exit status: 0 checks pass, 1 checks fail, 2 invalid input")
+    return
+  }
+  if args.length() >= 2 && args[1] == "--import-csv" {
+    import_csv_cli(args)
     return
   }
   if args.length() >= 2 && args[1] == "--validate" {

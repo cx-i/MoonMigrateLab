@@ -37,7 +37,7 @@ try {
     $fixtures = @(git ls-files examples)
     if ($LASTEXITCODE -ne 0 -or $fixtures.Count -eq 0) { throw "No tracked examples" }
     foreach ($file in $fixtures) {
-        if ($file -notmatch '^examples/[a-zA-Z0-9_-]+\.json$') { throw "Unexpected example path" }
+        if ($file -notmatch '^examples/[a-zA-Z0-9_-]+\.(json|csv)$') { throw "Unexpected example path" }
         Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $stage "examples")
     }
     $versionOutput = (& $Moon version --all) -join [Environment]::NewLine
@@ -53,6 +53,10 @@ try {
         'Use --expect-values POLICY.json after filenames to assert exact target values.',
         '.\MoonMigrateLab.exe .\examples\orders_before.json .\examples\orders_after.json --expect-values .\examples\orders_expected.json',
         'Use --allow-change KEY FIELD only to permit any value change at a specific pair.',
+        'Import CSV in PowerShell 7 (set console encoding to UTF-8 first):',
+        '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)',
+        '$data = .\MoonMigrateLab.exe --import-csv .\examples\orders_before.csv id',
+        'if ($LASTEXITCODE -eq 0) { $data | Set-Content -Encoding utf8 .\before.json }',
         'Windows x64; package smoke-tested on build machine with minimal PATH. Clean-machine runtime prerequisites not independently verified.'
     )
     [IO.File]::WriteAllLines((Join-Path $stage "RUN.txt"), $instructions)
@@ -84,6 +88,11 @@ try {
         $profile = ($profileLines -join [Environment]::NewLine) | ConvertFrom-Json
         if ($profileExit -ne 0 -or $profile.status -ne "pass" -or $profile.record_count -ne 2) { throw "Packaged preflight failed" }
         Write-Output "PASS packaged snapshot preflight"
+        $csvLines = & $exe "--import-csv" (Join-Path $smoke "examples/orders_before.csv") "id"
+        if ($LASTEXITCODE -ne 0) { throw "Packaged CSV import failed" }
+        $converted = Join-Path $smoke "converted.json"
+        [IO.File]::WriteAllText($converted,($csvLines -join [Environment]::NewLine),[Text.UTF8Encoding]::new($false))
+        Assert-Packaged $ordersBefore $converted 0 "pass"
         Assert-Packaged $configBefore $configAfter 1 "fail" -Extra @("--min-records","3")
         Assert-Packaged $ordersBefore $ordersAfter 0 "pass" -Extra @("--expect-values",(Join-Path $smoke "examples/orders_expected.json"))
     }

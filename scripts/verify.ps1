@@ -2,6 +2,8 @@ param([string]$Moon = "moon")
 $ErrorActionPreference = "Stop"
 $oldLog = $env:RUST_LOG
 $env:RUST_LOG = "warn"
+$oldConsoleEncoding = [Console]::OutputEncoding
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     & $Moon check --target native --deny-warn
@@ -128,11 +130,47 @@ try {
         throw "Summary does not report asymmetric floor"
     }
     Write-Output "PASS coverage summary identifies which export is short"
-    Write-Output "All 38 CLI integration cases passed."
+    function Convert-Snapshot([string]$InputFile,[string]$OutputFile,[string]$KeyColumn) {
+        $lines = & $exe "--import-csv" $InputFile $KeyColumn
+        if ($LASTEXITCODE -ne 0) { throw "CSV conversion failed" }
+        [IO.File]::WriteAllText($OutputFile,($lines -join [Environment]::NewLine),[Text.UTF8Encoding]::new($false))
+    }
+    $csvBefore = Join-Path $tmp "csv-before.json"
+    $csvAfter = Join-Path $tmp "csv-after.json"
+    Convert-Snapshot "examples/orders_before.csv" $csvBefore "id"
+    Convert-Snapshot "examples/orders_after.csv" $csvAfter "id"
+    Assert-Case "CSV before matches native JSON" "examples/orders_before.json" $csvBefore 0 "pass" 0
+    Assert-Case "CSV after matches native JSON" "examples/orders_after.json" $csvAfter 0 "pass" 0
+    Assert-Case "CSV import end-to-end exact policy" $csvBefore $csvAfter 0 "pass" 0 -Extra @("--expect-values","examples/orders_expected.json") -AllowedCount 3
+    $csvBad = Join-Path $tmp "bad.csv"
+    [IO.File]::WriteAllText($csvBad,"id,amount`na,1`na,2")
+    function Assert-BadCsv([string]$Name,[string]$File,[string]$Key) {
+        $lines = & $exe "--import-csv" $File $Key
+        $actual = $LASTEXITCODE
+        $report = ($lines -join [Environment]::NewLine) | ConvertFrom-Json
+        if ($actual -ne 2 -or $report.status -ne "error") { throw "$Name should return error 2" }
+        Write-Output "PASS $Name"
+    }
+    Assert-BadCsv "CSV duplicate key rejected" $csvBad "id"
+    Assert-BadCsv "CSV absent key column rejected" "examples/orders_before.csv" "missing"
+    Assert-BadCsv "CSV invalid UTF-8 rejected" $badFile "id"
+    $csvQuoted = Join-Path $tmp "quoted.csv"
+    $unicode = ([string][char]0x4E2D) + ([char]0x6587)
+    $csvText = "id,name,note,amount`r`n" + ('a,"{0},x","say ""yes""' -f $unicode) + "`r`nline" + '",9007199254740993'
+    [IO.File]::WriteAllText($csvQuoted,$csvText,[Text.UTF8Encoding]::new($true))
+    $lines = & $exe "--import-csv" $csvQuoted "id"
+    $actual = $LASTEXITCODE
+    $rows = @(($lines -join [Environment]::NewLine) | ConvertFrom-Json)
+    if ($actual -ne 0 -or $rows.Count -ne 1 -or $rows[0].fields.name -ne "$unicode,x" -or $rows[0].fields.note -cne "say `"yes`"`r`nline" -or $rows[0].fields.amount -cne "9007199254740993") {
+        throw "Quoted CSV conversion lost exact text"
+    }
+    Write-Output "PASS quoted UTF-8 BOM CSV and exact multiline fields"
+    Write-Output "All 45 CLI integration cases passed."
 }
 finally {
     Pop-Location
     $env:RUST_LOG = $oldLog
+    [Console]::OutputEncoding = $oldConsoleEncoding
 }
 
 # The last CLI fixture intentionally returns 2. Report suite success only after all assertions pass.

@@ -67,6 +67,26 @@ For a migration comparison, set the floor for both exports:
 
 If either side is below the provided positive integer, the result fails (exit 1), even when both snapshots are identical. The report includes minimum_records, before_below_minimum and after_below_minimum in both report modes. Malformed input or invalid command options return 2. A record floor only guards against insufficient counts; it is not a substitute for verifying export completeness.
 
+## Import a CSV export
+
+For data from a spreadsheet or database CSV export, the CLI can normalize a UTF-8 CSV file with a header and unique key column into the snapshot schema. The other columns remain exact strings; blank cells are empty strings, not null. For JSON null or other explicit domain normalization, prepare a JSON snapshot directly.
+
+In PowerShell 7, from the repository root (or use the executable from the Windows ZIP):
+
+    moon build --target native cmd/main
+    $exe = ".\_build\native\debug\build\cmd\main\main.exe"
+    [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+    $data = & $exe --import-csv examples/orders_before.csv id
+    if ($LASTEXITCODE -ne 0) { throw "Before import failed" }
+    $data | Set-Content -Encoding utf8 before.json
+    $data = & $exe --import-csv examples/orders_after.csv id
+    if ($LASTEXITCODE -ne 0) { throw "After import failed" }
+    $data | Set-Content -Encoding utf8 after.json
+    & $exe before.json after.json
+    & $exe before.json after.json --expect-values examples/orders_expected.json
+
+The first comparison detects three changes; the second passes with the exact target policy. Only use output from a successful import (check the exit code after each import); invalid CSV returns 2 and a JSON error, not a snapshot. Accepted dialect: commas, exact case-sensitive headers, LF or CRLF record endings, optional double-quoted fields with doubled-quote escapes and embedded line breaks. Ragged rows, ambiguous headers, empty/duplicate keys, malformed quotes and lone CR record endings are rejected. No automatic delimiter detection, Excel formula interpretation, trimming, numeric conversion, or SQL connection. Both source input and normalized snapshot are limited to 8 MiB (reserving space for output line ending and BOM); CSV additionally permits up to 100000 data records, 1024 columns, and 1000000 cells including the header.
+
 ## Input format
 
 Two UTF-8 JSON files, each containing an array of records such as:
@@ -101,7 +121,7 @@ To build and smoke-test both packages locally from a clean tracked checkout:
 
     pwsh -File .\scripts\package-windows.ps1
 
-The script tests the extracted executable using absolute paths containing Chinese characters and spaces, and checks exit codes 0, 1, and 2 with a minimal process PATH. This is a build-machine smoke test, not an independent clean-Windows qualification. The package contains only the executable, tracked synthetic JSON examples, license, and usage/build information.
+The script tests the extracted executable using absolute paths containing Chinese characters and spaces, and checks exit codes 0, 1, and 2 with a minimal process PATH. This is a build-machine smoke test, not an independent clean-Windows qualification. The package contains only the executable, tracked synthetic JSON and CSV examples, license, and usage/build information.
 
 ## License
 
