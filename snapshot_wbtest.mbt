@@ -150,3 +150,36 @@ test "all intended value changes may pass without concealing them in the report"
     fields.get("status") == Some(Json::string("pass")),
   )
 }
+
+///|
+test "summary omits identifiers but preserves counts and result status" {
+  let before = parse_snapshot(
+    (
+      #|[{"key":"private-a","fields":{"secret-field":"old","remove":"1"}},{"key":"gone","fields":{}}]
+    ),
+  )
+  let after = parse_snapshot(
+    (
+      #|[{"key":"private-a","fields":{"secret-field":"new","add":"2"}},{"key":"fresh","fields":{}}]
+    ),
+  )
+  let comp = compare_snapshots(before, after, [
+    { key: "private-a", field: "secret-field", },
+  ])
+  let report = comparison_report(2, 2, comp, summary_only=true)
+  guard report is Object(fields) else { fail("Expected summary object") }
+  assert_eq(fields["status"], Json::string("fail"))
+  assert_eq(fields["difference_count"], Json::number(4.0))
+  assert_eq(fields["allowed_change_count"], Json::number(1.0))
+  assert_true(fields.get("differences") is None)
+  assert_true(fields.get("allowed_changes") is None)
+  assert_true(fields.get("unused_rules") is None)
+  guard fields["difference_counts"] is Object(counts) else {
+    fail("Expected count object")
+  }
+  assert_eq(counts["missing_record"], Json::number(1.0))
+  assert_eq(counts["added_record"], Json::number(1.0))
+  assert_eq(counts["missing_field"], Json::number(1.0))
+  assert_eq(counts["added_field"], Json::number(1.0))
+  assert_eq(counts["changed_field"], Json::number(0.0))
+}

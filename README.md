@@ -12,7 +12,7 @@ From the repository root:
 
     moon run --target native cmd/main -- examples/config_before.json examples/config_after.json
 
-The JSON report contains status, before/after counts, and a sorted list of differences. Exit codes:
+The JSON report contains status, before/after counts, five blocking difference counts by kind, and a deterministic list of differences. Exit codes:
 
 - 0: no blocking differences (identical snapshots by default).
 - 1: valid inputs, blocking differences found.
@@ -31,7 +31,15 @@ By default all differences fail. If a migration deliberately changes a known val
 
     moon run --target native cmd/main -- examples/orders_before.json examples/orders_after.json --allow-change O-101 amount_cents
 
-This example reports two blocking differences and one allowed value change (exit 1). Repeat the option for additional expected value changes, up to 64 unique pairs. A rule never hides an inserted/deleted record or field. The report separately includes allowed_changes, allowed_change_count, and unused_rules whenever rules are supplied. An unused rule is visible but is not itself a failure; remaining unexpected changes still fail. Never use an allowance without verifying the intended transformation independently: the rule permits any value change at that exact pair, not a particular target value.
+This example reports two blocking differences and one allowed value change (exit 1). Repeat the option for additional expected value changes, up to 64 unique pairs. A rule never hides an inserted/deleted record or field. The report separately includes allowed_changes, allowed_change_count, and unused_rules in detailed mode. An unused rule is visible but is not itself a failure; remaining unexpected changes still fail. Never use an allowance without verifying the intended transformation independently: the rule permits any value change at that exact pair, not a particular target value.
+
+## Summary reports
+
+Use `--summary-only` to produce a smaller report without record identifiers or field names:
+
+    moon run --target native cmd/main -- examples/orders_before.json examples/orders_after.json --summary-only
+
+The exit code is unchanged. The JSON contains the five per-kind blocking counts under difference_counts, the total blocking count, allowed-change and unused-rule counts, and mode=summary. Detailed difference arrays are omitted, not silently cleared. Only use the summary for high-level reporting; keep full reports for diagnosis. Counts themselves can still be sensitive.
 
 ## Input format
 

@@ -44,7 +44,7 @@ async fn main {
   if args.length() == 2 && (args[1] == "--help" || args[1] == "-h") {
     println("MoonMigrateLab: offline migration snapshot comparison")
     println(
-      "Usage: MoonMigrateLab BEFORE.json AFTER.json [--allow-change KEY FIELD]...",
+      "Usage: MoonMigrateLab BEFORE.json AFTER.json [--allow-change KEY FIELD]... [--summary-only]",
     )
     println(
       "Exit status: 0 no blocking differences, 1 blocking differences, 2 invalid input",
@@ -57,9 +57,21 @@ async fn main {
   }
   let allowed : Array[@lib.AllowedChange] = []
   let mut index = 3
+  let mut summary_only = false
   while index < args.length() {
+    if args[index] == "--summary-only" {
+      if summary_only {
+        fail_cli("Duplicate --summary-only option", 2)
+        return
+      }
+      summary_only = true
+      index = index + 1
+      continue
+    }
     if args[index] != "--allow-change" || index + 2 >= args.length() {
-      fail_cli("Expected --allow-change KEY FIELD after input filenames", 2)
+      fail_cli(
+        "Expected --allow-change KEY FIELD or --summary-only after filenames", 2,
+      )
       return
     }
     let key = args[index + 1]
@@ -95,6 +107,7 @@ async fn main {
     before.length(),
     after.length(),
     comparison,
+    summary_only~,
   )
   println(report.stringify(indent=2))
   if !comparison.differences.is_empty() {

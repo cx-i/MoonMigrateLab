@@ -60,7 +60,19 @@ try {
     Assert-Case "allowance cannot hide record replacement" "examples/inventory_before.json" "examples/inventory_after.json" 1 "fail" 2 -Extra @("--allow-change","unknown","quantity") -AllowedCount 0 -UnusedCount 1
     Assert-Case "duplicate allowance rejected" "examples/orders_before.json" "examples/orders_after.json" 2 "error" -Extra @("--allow-change","O-101","amount_cents","--allow-change","O-101","amount_cents")
     Assert-Case "incomplete allowance rejected" "examples/orders_before.json" "examples/orders_after.json" 2 "error" -Extra @("--allow-change","O-101")
-    Write-Output "All 14 CLI integration cases passed."
+    $summaryLines = & $exe "examples/orders_before.json" "examples/orders_after.json" "--summary-only" "--allow-change" "O-101" "amount_cents"
+    $summaryExit = $LASTEXITCODE
+    $summary = ($summaryLines -join [Environment]::NewLine) | ConvertFrom-Json
+    if ($summaryExit -ne 1 -or $summary.status -ne "fail" -or $summary.mode -ne "summary" -or $summary.difference_count -ne 2 -or $summary.difference_counts.changed_field -ne 2 -or $summary.allowed_change_count -ne 1 -or $summary.unused_rule_count -ne 0) {
+        throw "Summary counts or exit status are incorrect"
+    }
+    foreach ($name in @("differences","allowed_changes","unused_rules")) {
+        if ($summary.PSObject.Properties.Name -contains $name) { throw "Summary contains private detail $name" }
+    }
+    Write-Output "PASS summary preserves failures and counts without identifiers"
+    Assert-Case "summary equal snapshots" "examples/config_before.json" "examples/config_after.json" 0 "pass" 0 -Extra @("--summary-only")
+    Assert-Case "duplicate summary flag rejected" "examples/config_before.json" "examples/config_after.json" 2 "error" -Extra @("--summary-only","--summary-only")
+    Write-Output "All 17 CLI integration cases passed."
 }
 finally {
     Pop-Location

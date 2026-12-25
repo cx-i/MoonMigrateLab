@@ -12,7 +12,7 @@ pub fn compare_order_rows(Array[OrderRow], Array[OrderRow]) -> Array[RowFinding]
 
 pub fn compare_snapshots(Map[String, Record], Map[String, Record], Array[AllowedChange]) -> Comparison
 
-pub fn comparison_report(Int32, Int32, Comparison) -> @json.Json
+pub fn comparison_report(Int32, Int32, Comparison, summary_only? : Bool) -> @json.Json
 
 pub fn diff_snapshots(Map[String, Record], Map[String, Record]) -> Array[Difference]
 

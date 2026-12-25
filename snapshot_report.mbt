@@ -77,10 +77,39 @@ fn rule_json(rule : AllowedChange) -> Json {
 }
 
 ///|
+/// Counts by kind are safe to share when row identifiers should be omitted.
+fn count_by_kind(differences : Array[Difference]) -> Json {
+  let mut missing_records = 0
+  let mut added_records = 0
+  let mut missing_fields = 0
+  let mut added_fields = 0
+  let mut changed_fields = 0
+  for diff in differences {
+    match diff {
+      MissingRecord(_) => missing_records = missing_records + 1
+      AddedRecord(_) => added_records = added_records + 1
+      MissingField(_, _) => missing_fields = missing_fields + 1
+      AddedField(_, _) => added_fields = added_fields + 1
+      ChangedField(_, _) => changed_fields = changed_fields + 1
+    }
+  }
+  Json::object(
+    Map([
+      ("missing_record", Json::number(missing_records.to_double())),
+      ("added_record", Json::number(added_records.to_double())),
+      ("missing_field", Json::number(missing_fields.to_double())),
+      ("added_field", Json::number(added_fields.to_double())),
+      ("changed_field", Json::number(changed_fields.to_double())),
+    ]),
+  )
+}
+
+///|
 pub fn comparison_report(
   before_count : Int32,
   after_count : Int32,
   comparison : Comparison,
+  summary_only~ : Bool = false,
 ) -> Json {
   let differences = comparison.differences
   let result : Map[String, Json] = Map([
@@ -91,14 +120,20 @@ pub fn comparison_report(
     ("before_records", Json::number(before_count.to_double())),
     ("after_records", Json::number(after_count.to_double())),
     ("difference_count", Json::number(differences.length().to_double())),
-    ("differences", Json::array(differences.map(difference_json))),
-  ])
-  if !comparison.allowed_changes.is_empty() ||
-    !comparison.unused_rules.is_empty() {
-    result.set(
+    ("difference_counts", count_by_kind(differences)),
+    (
       "allowed_change_count",
       Json::number(comparison.allowed_changes.length().to_double()),
-    )
+    ),
+    (
+      "unused_rule_count",
+      Json::number(comparison.unused_rules.length().to_double()),
+    ),
+  ])
+  if summary_only {
+    result.set("mode", Json::string("summary"))
+  } else {
+    result.set("differences", Json::array(differences.map(difference_json)))
     result.set(
       "allowed_changes",
       Json::array(comparison.allowed_changes.map(difference_json)),
