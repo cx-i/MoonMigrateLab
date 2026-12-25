@@ -6,7 +6,7 @@ $env:RUST_LOG = "warn"
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     $root = (Get-Location).Path
-    $pythonExe = (Get-Command $Python -CommandType Application -ErrorAction Stop).Source
+    $pythonExe = (Get-Command $Python -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
     & $pythonExe -I -B -c "import sqlite3,sys; assert sys.version_info >= (3,11) and sqlite3.sqlite_version_info >= (3,37)"
     if ($LASTEXITCODE -ne 0) { throw "SQLite packaging smoke requires Python 3.11+ with SQLite 3.37+" }
     $sha = (git rev-parse HEAD).Trim()
